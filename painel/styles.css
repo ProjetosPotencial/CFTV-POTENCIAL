@@ -54,6 +54,7 @@
   --auth: #7C3AED;
   --idle: #868B96;
   --info: #0EA5E9;
+  --install: #4F46E5;
 
   color-scheme: light;
 }
@@ -269,6 +270,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .s-auth { background: var(--lavender-100); color: var(--lavender-800); --dot: var(--auth); }
 .s-idle { background: var(--surface-muted); color: var(--text-subtle); --dot: var(--idle); }
 .s-info { background: var(--status-info-bg); color: var(--status-info-fg); --dot: var(--info); }
+.s-install { background: color-mix(in srgb, var(--install) 18%, var(--surface-default)); color: var(--text-strong); --dot: var(--install); }
 .pulse::before { animation: pulse 1.6s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; background: var(--surface-muted); color: var(--text-strong); }
