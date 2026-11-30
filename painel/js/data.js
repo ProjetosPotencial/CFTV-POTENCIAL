@@ -322,7 +322,7 @@
       mode: d.mode || "", p2p_mode: d.mode || "", protocol: d.protocol || "", username: d.username || "",
       has_password: !!d.has_password, channels: d.channels ?? 0, poll_interval: d.poll_interval || null,
       status: (d.status || "NAO_VERIFICADO").toUpperCase(), status_since: d.status_since || null, last_check: d.last_check || null,
-      last_seen: d.last_seen || null, latency_ms: d.latency_ms ?? null, onvif: d.onvif || null,
+      last_seen: d.last_seen || null, latency_ms: d.latency_ms ?? null, onvif: d.onvif || null, photo_url: d.photo_url || "",
     }));
     const channels = (raw.channels || []).map((c) => ({
       id: c.id, device_id: c.device_id, number: c.number, name: c.name || "Canal " + c.number,

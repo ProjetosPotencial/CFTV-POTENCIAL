@@ -498,7 +498,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${healthBadge(storeHealth(id))}<span class="tag">Disponibilidade DVR 30 d: ${pct(av.devAvail)}</span><span class="tag">Canais 30 d: ${pct(av.chAvail)}</span><span class="tag">${av.incidents} incidentes</span></div>
         ${s.notes ? `<div class="callout info">${ic("info")}<div>${esc(s.notes)}</div></div>` : ""}
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="editStore" data-id="${id}">${ic("edit")} Editar loja</button><button class="btn sm" data-act="newDevice" data-store="${id}">${ic("plus")} Adicionar DVR</button><button class="btn sm" data-go="#/historico?loja=${id}">${ic("historico")} Histórico</button></div>
-        ${dv.map((d) => `<div class="card"><div class="card-h clickable" data-dev="${d.id}"><div><h3>${esc(d.model || "DVR")} · <span class="mono">${esc(d.serial)}</span></h3><div class="sub">${d.host ? esc(d.host) + ":" + d.port : "Sem IP"} · ${esc(connOf(d))} · ${d.last_check ? "verificado " + fmtAgo(d.last_check) : "nunca verificado"}</div></div><span class="spacer"></span>${devBadge(d.status)}</div>
+        ${dv.map((d) => `<div class="card"><div class="card-h clickable" data-dev="${d.id}">${dvrPic(d, "md")}<div><h3>${esc(d.model || "DVR")} · <span class="mono">${esc(d.serial)}</span></h3><div class="sub">${d.host ? esc(d.host) + ":" + d.port : "Sem IP"} · ${esc(connOf(d))} · ${d.last_check ? "verificado " + fmtAgo(d.last_check) : "nunca verificado"}</div></div><span class="spacer"></span>${devBadge(d.status)}</div>
           ${camGrid(idx.chByDev[d.id] || [], d)}</div>`).join("") || '<div class="empty">Nenhum DVR vinculado a esta loja.</div>'}
         <div><h4 style="margin-bottom:8px;font-size:13px">Eventos recentes</h4>${evTable(evs, true)}</div>
       </div>`, { drawer: true });
@@ -575,6 +575,63 @@
     return `<div class="cam-grid">${chs.map((c) => camTile(c, d)).join("")}</div>`;
   }
 
+
+  // ================================================================ Foto do modelo do DVR
+  // Fotos reais ficam em img/dvr/ (ex.: img/dvr/mhdx-3104.jpg) e são ligadas ao modelo aqui.
+  // Um DVR também pode ter a própria foto (campo "Foto do aparelho" no cadastro).
+  // Sem foto, o painel desenha uma ilustração do aparelho com o modelo escrito na frente.
+  const DVR_FOTOS = {
+    // "mhdx-3104": "img/dvr/mhdx-3104.jpg",
+  };
+  const modelSlug = (m) => String(m || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  function dvrModelInfo(d) {
+    const model = String(d.model || "").trim();
+    const known = model && !/^(desconhecido|dvr|-)$/i.test(model);
+    const mf = d.manufacturer || (known ? "" : "");
+    const chs = Number(d.channels) || 0;
+    return { model: known ? model : "", mf, chs, label: known ? model : "Modelo a confirmar" };
+  }
+  function dvrSvg(d) {
+    const i = dvrModelInfo(d);
+    const unknown = !i.model;
+    const ports = Math.max(4, Math.min(16, i.chs || 4));
+    const leds = [0, 1, 2].map((k) => `<circle cx="${236 + k * 12}" cy="44" r="3" fill="${k === 0 && !unknown ? "#3ddc84" : k === 1 && !unknown ? "#ffc400" : "#4a4a4a"}"/>`).join("");
+    const vents = Array.from({ length: 7 }, (_, k) => `<rect x="${118 + k * 9}" y="28" width="4" height="32" rx="2" fill="#0d0d0d"/>`).join("");
+    return `<svg viewBox="0 0 320 120" role="img" aria-label="Ilustração do DVR ${esc(i.label)}" xmlns="http://www.w3.org/2000/svg">
+      <defs><linearGradient id="dvrTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3a3a"/><stop offset="1" stop-color="#242424"/></linearGradient>
+      <linearGradient id="dvrFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b2b"/><stop offset="1" stop-color="#161616"/></linearGradient></defs>
+      <ellipse cx="160" cy="104" rx="140" ry="8" fill="#000" opacity=".18"/>
+      <path d="M30 18 L290 18 L300 26 L20 26 Z" fill="url(#dvrTop)"/>
+      <rect x="20" y="26" width="280" height="70" rx="5" fill="url(#dvrFront)" stroke="#000" stroke-opacity=".4"/>
+      <rect x="20" y="26" width="280" height="3" fill="#fff" opacity=".07"/>
+      <text x="34" y="50" font-family="Hanken Grotesk, Arial, sans-serif" font-size="11" font-weight="700" fill="#d9d9d9" letter-spacing=".5">${esc(unknown ? "DVR" : (i.mf || "DVR").toUpperCase())}</text>
+      <text x="34" y="68" font-family="Hanken Grotesk, Arial, sans-serif" font-size="${unknown ? 9 : 10}" fill="#9a9a9a">${esc(unknown ? "modelo a confirmar" : i.model)}</text>
+      ${vents}
+      <rect x="190" y="38" width="22" height="12" rx="2" fill="#0b0b0b" stroke="#555"/><rect x="194" y="42" width="14" height="4" fill="#3a6ea5"/>
+      ${leds}
+      <text x="236" y="64" font-family="Hanken Grotesk, Arial, sans-serif" font-size="7" fill="#777">PWR HDD NET</text>
+      <text x="282" y="86" text-anchor="end" font-family="Hanken Grotesk, Arial, sans-serif" font-size="8" fill="#666">${i.chs ? i.chs + " CH" : ""}</text>
+      <rect x="28" y="96" width="14" height="5" rx="1" fill="#111"/><rect x="278" y="96" width="14" height="5" rx="1" fill="#111"/>
+    </svg>`;
+  }
+  function dvrPhotoSrc(d) {
+    if (d.photo_url && /^(https?:|img\/|\/)/i.test(d.photo_url)) return d.photo_url;
+    const i = dvrModelInfo(d);
+    if (!i.model) return "";
+    const slug = modelSlug(i.model);
+    return DVR_FOTOS[slug] || DVR_FOTOS[modelSlug(i.model.replace(/-?c$/i, ""))] || "";
+  }
+  // size: "sm" (lista), "md" (cartão da loja) ou "lg" (detalhe do DVR)
+  function dvrPic(d, size) {
+    const src = dvrPhotoSrc(d);
+    const i = dvrModelInfo(d);
+    const cap = size === "lg" ? `<figcaption>${src ? "Foto" : "Ilustração"} · ${esc([i.mf, i.label].filter(Boolean).join(" "))}${src ? "" : ' <span class="faint">(sem foto cadastrada)</span>'}</figcaption>` : "";
+    const inner = src
+      ? `<img src="${esc(src)}" alt="Foto do DVR ${esc(i.label)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'dvr-pic-fail',textContent:'Foto indisponível'}))">`
+      : dvrSvg(d);
+    return `<figure class="dvr-pic ${size || "md"}${src ? " photo" : ""}">${inner}${cap}</figure>`;
+  }
+
   // ================================================================ DVRs
   VIEWS.dvrs = function (p) {
     const q = (p.q || "").toLowerCase();
@@ -598,7 +655,7 @@
         <thead><tr><th>Loja</th><th>Modelo / Serial</th><th class="hide-sm">IP / Porta</th><th>Conexão</th><th class="num">Canais</th><th>Status</th><th class="hide-sm">Última comunicação</th><th></th></tr></thead>
         <tbody>${rows.map((d) => `<tr class="clickable" data-dev="${d.id}">
           <td class="row-title">${esc(storeName(d.store_id))}</td>
-          <td><div>${esc(d.model || "—")}</div><div class="row-sub mono">${esc(d.serial)}</div></td>
+          <td><div class="dvr-cell">${dvrPic(d, "sm")}<div><div>${esc(d.model || "—")}</div><div class="row-sub mono">${esc(d.serial)}</div></div></div></td>
           <td class="hide-sm mono">${d.host ? esc(d.host) + ":" + d.port : '<span class="faint">Não configurado : ' + d.port + "</span>"}</td>
           <td><span class="tag">${esc(connOf(d))}</span></td>
           <td class="num">${d.channels || '<span class="faint">a confirmar</span>'}</td>
@@ -618,6 +675,7 @@
       <div class="field full"><label>Loja *</label><select class="select" name="store_id" required>${opt("", "Selecione…", d.store_id)}${S.stores.map((s) => opt(s.id, s.name, d.store_id)).join("")}</select></div>
       <div class="field"><label>Fabricante</label><input class="input" name="manufacturer" list="mfList" value="${esc(d.manufacturer)}"><datalist id="mfList"><option>Intelbras</option><option>Dahua</option><option>Hikvision</option><option>Jfl</option><option>Giga</option></datalist></div>
       <div class="field"><label>Modelo</label><input class="input" name="model" value="${esc(d.model)}"></div>
+      <div class="field full"><label>Foto do aparelho (opcional)</label><input class="input" name="photo_url" type="url" placeholder="https://… link da imagem do modelo" value="${esc(d.photo_url || "")}"><span class="hint">Cole o link de uma foto do DVR (ex.: imagem do produto no site do fabricante). Vazio usa a foto do modelo ou a ilustração.</span></div>
       <div class="field"><label>Número de série *</label><input class="input mono" name="serial" required value="${esc(d.serial)}"></div>
       <div class="field"><label>Canais *</label><input class="input" type="number" name="channels" min="0" max="128" value="${esc(d.channels)}"><span class="hint">Reduzir não apaga canais sem sua confirmação.</span></div>
       <div class="section-t">Rede</div>
@@ -672,6 +730,7 @@
     const av7 = availDev(d, 7), av30 = availDev(d, 30);
     const html = `${modalHead(esc(storeName(d.store_id)) + " · DVR", esc(d.model || "") + " · " + esc(d.serial))}
       <div class="modal-b" style="display:flex;flex-direction:column;gap:16px">
+        ${dvrPic(d, "lg")}
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${devBadge(d.status)}<span class="muted" style="font-size:12.5px">desde ${fmtDate(d.status_since)} (${since(d.status_since)})</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm" data-act="testDev" data-id="${id}">${ic("play")} Testar conectividade</button>

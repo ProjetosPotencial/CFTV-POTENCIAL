@@ -472,3 +472,18 @@ svg .seg:hover { opacity: .75; }
 .nt-card-h { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
 .nt-mini { font-size: 12.5px; color: var(--text-default); display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
 @media (max-width: 560px) { .nt-grid { grid-template-columns: 1fr; } }
+
+/* ---------- foto / ilustração do modelo do DVR ---------- */
+.dvr-pic { margin: 0; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dvr-pic svg, .dvr-pic img { display: block; width: 100%; height: auto; }
+.dvr-pic img { object-fit: contain; }
+.dvr-pic.sm { width: 64px; }
+.dvr-pic.md { width: 96px; }
+.dvr-pic.lg { width: 100%; max-width: 420px; align-self: center; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px 10px; }
+.dvr-pic.lg img { max-height: 180px; }
+.dvr-pic.sm.photo img { height: 40px; }
+.dvr-pic.md.photo img { height: 56px; }
+.dvr-pic figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; text-align: center; }
+.dvr-pic-fail { font-size: 11px; color: var(--muted); padding: 10px 0; }
+.dvr-cell { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 640px) { .dvr-pic.sm { width: 48px; } .card-h .dvr-pic.md { width: 72px; } }
