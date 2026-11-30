@@ -462,7 +462,7 @@
           const cs = chOfStore(s.id);
           const on = cs.filter((c) => c.status === "TRANSMITINDO").length;
           const last = dv.map((d) => d.last_seen).filter(Boolean).sort().pop();
-          return `<tr class="clickable" data-store="${s.id}"><td><div class="row-title">${esc(s.name)}</div><div class="row-sub">${[s.code && "Cód. " + s.code, s.city, s.acesso_local && (s.ip_acesso ? "IP " + s.ip_acesso : "sem IP de acesso")].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</div></td>
+          return `<tr class="clickable" data-store="${s.id}"><td><div class="row-title">${esc(s.name)}</div><div class="row-sub">${[s.code && "Cód. " + s.code, s.city, s.acesso_local && (s.ip_acesso ? "Acesso: " + s.ip_acesso : "sem IP de acesso")].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</div></td>
             <td class="num">${dv.length}</td>
             <td><div style="display:flex;align-items:center;gap:8px"><div class="mini-bar">${miniBar(cs)}</div><span class="muted" style="font-size:12px">${on}/${cs.length}</span></div></td>
             <td>${healthBadge(storeHealth(s.id))}</td><td class="hide-sm muted">${last ? fmtAgo(last) : "—"}</td>

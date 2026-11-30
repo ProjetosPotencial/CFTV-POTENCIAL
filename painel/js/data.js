@@ -148,6 +148,22 @@
     OFFLINE: "SIM Next 27/11/2026: offline (sem conexão com o DVR).",
     EXPANSAO: "Expansão do projeto: loja nova, cadastrada no SIM Next e ainda sem conexão.",
   };
+  // Ajustes de cadastro aplicados uma vez também em quem já tem dados salvos no navegador (por id).
+  const STORE_PATCHES = [
+    { id: "araraquara-ddns-2026-11-30", name: "Araraquara", set: { acesso_local: true, ip_acesso: "sppeararaquara.ddns-intelbras.com.br", dvr_info: "Intelbras (DDNS Intelbras)" },
+      note: "30/11/2026: acesso externo pelo DDNS sppeararaquara.ddns-intelbras.com.br (a confirmar porta e teste pelo monitor)." },
+  ];
+  function applyStorePatches(st) {
+    st.patches = st.patches || [];
+    let changed = false;
+    STORE_PATCHES.forEach((p) => {
+      if (st.patches.includes(p.id)) return;
+      const s = st.stores.find((x) => x.name === p.name);
+      if (s) { Object.assign(s, p.set); if (p.note) s.notes = [s.notes, p.note].filter(Boolean).join(" "); }
+      st.patches.push(p.id); changed = true;
+    });
+    return changed;
+  }
   const CAM_NOMES = ["Entrada", "Caixa", "Salão", "Estoque", "Fundos", "Estacionamento", "Corredor", "Escritório", "Doca", "Vitrine"];
 
   // ---------- utilitários ----------
@@ -273,7 +289,10 @@
 
   let demo = null;
   function demoState() {
-    if (!demo) demo = lsGet(LS_KEY, null) || seedDemo();
+    if (!demo) {
+      demo = lsGet(LS_KEY, null) || seedDemo();
+      if (applyStorePatches(demo)) demoSave();
+    }
     return demo;
   }
   function demoSave() { lsSet(LS_KEY, demo); }
@@ -659,7 +678,7 @@
       return { changes: demoTick() };
     },
     tick() { return conn().mode === "demo" ? demoTick() : []; },
-    resetDemo() { demo = seedDemo(); demoSave(); lsSet(LS_ACK, {}); },
+    resetDemo() { demo = seedDemo(); applyStorePatches(demo); demoSave(); lsSet(LS_ACK, {}); },
   };
   window.DB = DB;
 })();
