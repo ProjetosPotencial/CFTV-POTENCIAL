@@ -79,6 +79,7 @@
     OK: { label: "Operando", cls: "s-ok", color: "var(--ok)" },
     NAO_VERIFICADO: { label: "Não verificada", cls: "s-warn", color: "var(--warn)" },
     SEM_DVR: { label: "Sem DVR", cls: "s-idle", color: "var(--idle)" },
+    SEM_CAMERAS: { label: "Sem câmeras", cls: "s-install", color: "var(--install)" },
   };
   const healthBadge = (h) => `<span class="badge ${HEALTH[h].cls}">${HEALTH[h].label}</span>`;
   const evLabel = (t) => (DB.EVENT_TYPES[t] || { label: t }).label;
@@ -104,7 +105,7 @@
   const chOfStore = (sid) => (idx.devByStore[sid] || []).flatMap((d) => idx.chByDev[d.id] || []);
   function storeHealth(sid) {
     const devs = idx.devByStore[sid] || [];
-    if (!devs.length) return "SEM_DVR";
+    if (!devs.length) return (idx.store[sid] || {}).sem_cameras ? "SEM_CAMERAS" : "SEM_DVR";
     if (devs.some((d) => d.status === "OFFLINE" || d.status === "ERRO_AUTENTICACAO")) return "CRITICO";
     if (devs.some((d) => d.status === "INSTAVEL") || chOfStore(sid).some((c) => c.status === "SEM_VIDEO")) return "ATENCAO";
     if (devs.every((d) => d.status === "NAO_VERIFICADO")) return "NAO_VERIFICADO";
@@ -360,6 +361,7 @@
       kpi("Canais", chs.length, "câmeras cadastradas", "var(--line-2)", "#/canais"),
       kpi("Transmitindo", chOn, chs.length ? pct(chOn / chs.length) + " dos canais" : "—", "var(--ok)", "#/canais?status=TRANSMITINDO"),
       kpi("Sem vídeo", chNo, "DVR responde, câmera não", "var(--orange)", "#/canais?status=SEM_VIDEO"),
+      kpi("Precisam de câmeras", stores.filter((s) => storeHealth(s.id) === "SEM_CAMERAS").length, "lojas ativas sem câmeras instaladas", "var(--install)", "#/lojas?situacao=SEM_CAMERAS"),
       kpi("Alertas ativos", alerts.filter((a) => !a.ack).length, `${alerts.filter((a) => a.severity === "critico").length} críticos`, "var(--bad)", "#/alertas"),
     ].join("");
 
@@ -389,14 +391,14 @@
     const dayChart = dayBars(dayList, [{ k: "crit", label: "DVR", color: "var(--bad)" }, { k: "warn", label: "Canal", color: "var(--orange)" }]);
 
     // visão por loja
-    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, OK: 3, SEM_DVR: 4 };
+    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, OK: 3, SEM_DVR: 4, SEM_CAMERAS: 5 };
     const tiles = stores.slice().sort((a, b) => order[storeHealth(a.id)] - order[storeHealth(b.id)] || a.name.localeCompare(b.name)).map((s) => {
       const h = storeHealth(s.id);
       const cs = chOfStore(s.id);
       const dv = idx.devByStore[s.id] || [];
       return `<div class="tile" style="--c:${HEALTH[h].color}" data-store="${s.id}">
         <div style="display:flex;justify-content:space-between;gap:6px;align-items:center"><span class="t-name" title="${esc(s.name)}">${esc(s.name)}</span>${healthBadge(h)}</div>
-        <div class="dots">${cs.length ? cs.map((c) => `<span class="dot" data-ch="${c.id}" title="Canal ${c.number} · ${esc(c.name)}: ${DB.CH_STATUS[c.status].label}" style="background:${DB.CH_STATUS[c.status].color}"></span>`).join("") : '<span class="faint" style="font-size:11.5px">Canais a confirmar</span>'}</div>
+        <div class="dots">${cs.length ? cs.map((c) => `<span class="dot" data-ch="${c.id}" title="Canal ${c.number} · ${esc(c.name)}: ${DB.CH_STATUS[c.status].label}" style="background:${DB.CH_STATUS[c.status].color}"></span>`).join("") : `<span class="faint" style="font-size:11.5px">${h === "SEM_CAMERAS" ? esc((s.city ? s.city + " · " : "") + "instalar câmeras") : "Canais a confirmar"}</span>`}</div>
         <div class="t-meta"><span>${dv.map((d) => esc(connOf(d))).join(", ") || "—"}</span><span>${cs.filter((c) => c.status === "TRANSMITINDO").length}/${cs.length} câm.</span></div></div>`;
     }).join("");
 
@@ -991,7 +993,7 @@
   function ntMatcher() {
     const bySerial = {};
     S.devices.forEach((d) => { if (d.serial) bySerial[String(d.serial).toUpperCase()] = d; });
-    const names = S.stores.map((s) => ({ id: s.id, key: ntFold(s.name) })).filter((s) => s.key.length >= 4).sort((a, b) => b.key.length - a.key.length);
+    const names = ntStores().map((s) => ({ id: s.id, key: ntFold(s.name) })).filter((s) => s.key.length >= 4).sort((a, b) => b.key.length - a.key.length);
     return function (ev) {
       for (const sr of ev.serials || []) { const d = bySerial[String(sr).toUpperCase()]; if (d) return { store_id: d.store_id, device_id: d.id }; }
       const hay = ntFold([ev.subject, ev.device_name, ev.from].join(" "));
@@ -999,6 +1001,9 @@
       return n ? { store_id: n.id, device_id: ((idx.devByStore[n.id] || [])[0] || {}).id || null } : null;
     };
   }
+
+  // Lojas que ainda precisam de câmeras (sem DVR) não mandam notificação: ficam fora desta tela.
+  const ntStores = () => S.stores.filter((s) => !s.sem_cameras || (idx.devByStore[s.id] || []).length);
 
   function ntModel() {
     const data = NT.data || { events: [], seen: {} };
@@ -1009,7 +1014,7 @@
     events.forEach((e) => bump(e.store_id, ntTs(e)));
     Object.values(data.seen || {}).forEach((v) => { const m = match(v); if (m) bump(m.store_id, v.ts); });
     const silenceMs = ntSilenceH() * 3600e3;
-    const stores = S.stores.map((s) => {
+    const stores = ntStores().map((s) => {
       const evs = events.filter((e) => e.store_id === s.id);
       // Problema aberto: último evento de cada (tipo, canal) é um problema e não normalizou (últimos 7 dias).
       const latest = {};
