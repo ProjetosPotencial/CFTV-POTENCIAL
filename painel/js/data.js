@@ -314,7 +314,8 @@
 
   // Normaliza o que vem da API atual para o formato usado nas telas.
   function normalizeApi(raw) {
-    const stores = (raw.stores || []).map((s) => ({ id: s.id, name: s.name, code: s.code || "", city: s.city || "", notes: s.notes || "", sem_cameras: !!s.sem_cameras }));
+    const stores = (raw.stores || []).map((s) => ({ id: s.id, name: s.name, code: s.code || "", city: s.city || "", notes: s.notes || "", sem_cameras: !!s.sem_cameras,
+      acesso_local: !!s.acesso_local, ip_acesso: s.ip_acesso || "", dvr_info: s.dvr_info || "" }));
     const byName = Object.fromEntries(stores.map((s) => [s.name, s.id]));
     const devices = (raw.devices || []).map((d) => ({
       id: d.id, store_id: d.store_id ?? byName[d.store] ?? null, manufacturer: d.manufacturer || "", model: d.model || "",

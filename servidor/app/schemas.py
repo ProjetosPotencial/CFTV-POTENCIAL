@@ -23,6 +23,10 @@ class StoreIn(_Base):
     code: str = Field("", max_length=20)
     city: str = Field("", max_length=80)
     notes: str = Field("", max_length=500)
+    sem_cameras: bool = False
+    acesso_local: bool = False          # câmeras funcionam na loja, sem acesso externo
+    ip_acesso: str = Field("", max_length=120)
+    dvr_info: str = Field("", max_length=80)
 
 
 class DeviceIn(_Base):
