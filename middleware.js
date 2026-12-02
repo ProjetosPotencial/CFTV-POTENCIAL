@@ -199,7 +199,8 @@ export default async function middleware(request) {
 
   // Notificações dos DVRs: o encaminhador faz POST com o próprio token (DVR_WEBHOOK_TOKEN),
   // conferido em api/dvr-eventos.js. Não passa pelo login do painel.
-  if (path === "/api/dvr-eventos" && request.method === "POST") return undefined;
+  // O webhook do Shinobi pode vir em GET, com o token na URL (?token=...).
+  if (path === "/api/dvr-eventos" && (request.method === "POST" || (request.method === "GET" && url.searchParams.has("token")))) return undefined;
 
   if (list.size === 0) {
     return new Response(

@@ -56,3 +56,18 @@ O DVR sem internet não consegue mandar e-mail. Por isso a tela mostra, para cad
 ## Outros serviços de e-mail
 
 A rota `POST /api/dvr-eventos` aceita JSON `{ id, from, subject, text, date }` (ou formulário com `from`, `subject`, `text`) com o cabeçalho `Authorization: Bearer <DVR_WEBHOOK_TOKEN>`. Então qualquer serviço de e-mail de entrada (CloudMailin, Mailgun, SendGrid Inbound Parse, Cloudflare Email Workers) pode substituir o Apps Script.
+
+## Webhook do Shinobi
+
+O Shinobi (NVR em http://192.168.0.46:8080) também pode avisar o painel. Ele não manda cabeçalhos
+próprios, então o token vai na URL. Use o mesmo `DVR_WEBHOOK_TOKEN`:
+
+```
+https://cftv-potencial.vercel.app/api/dvr-eventos?token=SEU_TOKEN&fonte=shinobi&evento=movimento&monitor={{MONITOR_NAME}}&id={{MONITOR_ID}}&hora={{TIME}}
+```
+
+- Aceita GET ou POST. Parâmetros da URL e campos de um corpo JSON viram o texto do evento.
+- `evento`: `teste`, `movimento`, `offline` (câmera caiu) ou `online` (voltou).
+- A loja e o canal saem do nome do monitor (ex.: `SP Araraquara - Canal 1`).
+- Teste manual: abra no navegador `.../api/dvr-eventos?token=SEU_TOKEN&fonte=shinobi&evento=teste&monitor=Araraquara%20-%20Canal%201`
+  e veja a tela "Notificações DVR".

@@ -10,6 +10,13 @@
 //   GET  /api/dvr-eventos   lista as notificações para o painel (exige login do painel,
 //                           conferido pelo middleware.js).
 //
+// Webhook do Shinobi (NVR): o Shinobi não manda cabeçalhos próprios, então aceita o token na
+// própria URL (?token=...), tanto em GET quanto em POST. Exemplo:
+//   https://cftv-potencial.vercel.app/api/dvr-eventos?token=XXX&fonte=shinobi&evento=movimento
+//     &monitor={{MONITOR_NAME}}&id={{MONITOR_ID}}&hora={{TIME}}
+// Qualquer parâmetro da URL ou campo do corpo JSON vira texto do evento (loja e canal saem do
+// nome do monitor, ex.: "SP Araraquara - Canal 1").
+//
 // Variáveis de ambiente (Vercel › Settings › Environment Variables):
 //   DVR_WEBHOOK_TOKEN                       segredo do encaminhador (openssl rand -hex 24)
 //   KV_REST_API_URL / KV_REST_API_TOKEN     banco Upstash Redis (Vercel › Storage › Upstash for Redis
@@ -62,7 +69,7 @@ const TYPES = [
   ["HD_CHEIO", "atencao", /(hd (sem espaco|cheio)|disk full|hdd full|sem espaco|espaco de cota|disco cheio)/],
   ["SEM_GRAVACAO", "critico", /(sem gravacao|nao (esta )?gravando|record(ing)? (fail|error|stop)|falha (na|de) gravacao)/],
   ["PERDA_VIDEO", "critico", /(perda de video|video loss|videoloss|sem video|perda do sinal)/],
-  ["CAMERA_OFFLINE", "critico", /(camera (ip )?offline|camera desconectada|ipc offline)/],
+  ["CAMERA_OFFLINE", "critico", /(camera (ip )?(offline|online)|camera desconectada|ipc offline|monitor (stopped|died|offline|online|started|parou|caiu|voltou)|unexpected(ly)? (exit|stop)|evento: (offline|online|caiu|voltou))/],
   ["MASCARAMENTO", "atencao", /(mascaramento|tamper|obstru|camera coberta|bloqueio de camera)/],
   ["REDE", "critico", /(rede ausente|desconex|network (disconnect|down|abnormal)|offline|sem rede|cabo de rede)/],
   ["CONFLITO_IP", "atencao", /(conflito de (ip|mac)|ip conflict|mac conflict)/],
@@ -70,7 +77,7 @@ const TYPES = [
   ["MOVIMENTO", "info", /(movimento|motion|deteccao inteligente|ivs|cruzamento de linha|tripwire|intrus)/],
   ["ALARME", "atencao", /(alarme|alarm)/],
 ];
-const RECOVER = /(fim d[oe]|finaliz|encerrad|restaurad|normaliz|recuperad|voltou|alarm (stop|end)|event (stop|end)|\bstop\b)/;
+const RECOVER = /(fim d[oe]|finaliz|encerrad|restaurad|normaliz|recuperad|voltou|alarm (stop|end)|event (stop|end)|\bstop\b|\bonline\b|monitor started)/;
 
 function classify(subject, text) {
   const s = fold(subject + "\n" + text);
@@ -126,10 +133,46 @@ function interpret(msg) {
 }
 
 // ------------------------------------------------------------ leitura do POST
+// Campos soltos (Shinobi e outros webhooks): viram "chave: valor" no texto do evento.
+const SKIP = new Set(["token", "limit"]);
+function flatten(obj, prefix = "", out = [], depth = 0) {
+  if (!obj || typeof obj !== "object" || depth > 3) return out;
+  for (const [k, v] of Object.entries(obj)) {
+    if (SKIP.has(k) || out.length > 60) continue;
+    if (v && typeof v === "object") flatten(v, prefix + k + ".", out, depth + 1);
+    else if (v !== undefined && v !== null && v !== "") out.push(`${prefix}${k}: ${String(v).slice(0, 200)}`);
+  }
+  return out;
+}
+const pick = (o, keys) => { for (const k of keys) if (o && o[k] !== undefined && o[k] !== null && String(o[k]).trim()) return String(o[k]).trim(); return ""; };
+
+// Monta a notificação a partir de campos soltos (sem assunto/texto de e-mail).
+function fromFields(fields) {
+  const monitor = pick(fields, ["monitor", "monitor_name", "monitorName", "name", "nome", "camera", "loja"]);
+  const evento = pick(fields, ["evento", "event", "title", "reason", "tipo", "type", "status"]);
+  const fonte = pick(fields, ["fonte", "source"]) || "webhook";
+  const loja = monitor.replace(/\s*[-–]\s*(canal|channel|ch)\s*\d+\s*$/i, "").trim();
+  return {
+    id: "",
+    from: `${fonte} <${loja || pick(fields, ["id", "mid", "monitor_id", "monitorId"]) || "sem-nome"}>`,
+    subject: [fonte === "webhook" ? "" : fonte.charAt(0).toUpperCase() + fonte.slice(1) + ":", evento || "evento", monitor ? "- " + monitor : ""].filter(Boolean).join(" "),
+    text: flatten(fields).join("\n"),
+    date: "",
+    device_name: monitor,
+  };
+}
+
 async function readBody(request) {
+  const query = Object.fromEntries(new URL(request.url).searchParams);
+  const qFields = Object.keys(query).filter((k) => !SKIP.has(k));
+  if (request.method === "GET") return fromFields(query);
   const type = (request.headers.get("content-type") || "").toLowerCase();
   if (type.includes("application/json")) {
     const b = await request.json();
+    if (!b || typeof b !== "object") return fromFields(query);
+    if (!b.subject && !b.text && !b.plain && !b.body && !b.html && !(b.headers && (b.headers.subject || b.headers.Subject))) {
+      return fromFields({ ...query, ...b });
+    }
     // Formato próprio (encaminhador), CloudMailin (headers/plain) ou parecido.
     const h = b.headers || {};
     return {
@@ -153,7 +196,13 @@ async function readBody(request) {
       date: g("date") || g("Date"),
     };
   }
-  return { subject: "", text: (await request.text()).slice(0, 6000) };
+  const raw = (await request.text()).slice(0, 6000);
+  if (qFields.length) {
+    const m = fromFields(query);
+    if (raw.trim()) m.text += "\n" + raw;
+    return m;
+  }
+  return { subject: "", text: raw };
 }
 
 function stripHtml(h) {
@@ -161,11 +210,20 @@ function stripHtml(h) {
 }
 
 // ------------------------------------------------------------ rotas
+function givenToken(request) {
+  const auth = request.headers.get("authorization") || "";
+  if (auth.toLowerCase().startsWith("bearer ")) return auth.slice(7).trim();
+  return (request.headers.get("x-dvr-token") || "").trim() || (new URL(request.url).searchParams.get("token") || "").trim();
+}
+
 export async function POST(request) {
+  return ingest(request);
+}
+
+async function ingest(request) {
   const secret = env("DVR_WEBHOOK_TOKEN");
   if (!secret) return json(503, { detail: "Configure DVR_WEBHOOK_TOKEN na Vercel e faça Redeploy." });
-  const auth = request.headers.get("authorization") || "";
-  const given = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : (request.headers.get("x-dvr-token") || "").trim();
+  const given = givenToken(request);
   if (!given || !(await sameSecret(given, secret))) return json(401, { detail: "Token inválido." });
   if (!kvUrl() || !kvToken()) return json(503, { detail: "Banco não configurado: conecte o Upstash for Redis ao projeto na Vercel (Storage)." });
 
@@ -190,6 +248,7 @@ export async function POST(request) {
     text: String(msg.text || "").replace(/\r/g, "").trim().slice(0, 1500),
     ...parsed,
   };
+  if (!ev.device_name && msg.device_name) ev.device_name = String(msg.device_name).slice(0, 120);
 
   const cmds = [];
   if (msg.id) cmds.push(["SET", "dvr:msg:" + String(msg.id).slice(0, 200), "1", "NX", "EX", "1209600"]);
@@ -208,6 +267,8 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
+  // GET com ?token= é o webhook do Shinobi (o middleware deixa passar sem login).
+  if (new URL(request.url).searchParams.has("token")) return ingest(request);
   const configured = { token: !!env("DVR_WEBHOOK_TOKEN"), storage: !!(kvUrl() && kvToken()) };
   if (!configured.storage) return json(200, { configured, events: [], seen: {} });
   const url = new URL(request.url);
@@ -226,4 +287,4 @@ export async function GET(request) {
 }
 
 // Só para testes locais (node --test).
-export const _test = { interpret, classify };
+export const _test = { interpret, classify, readBody, fromFields };
