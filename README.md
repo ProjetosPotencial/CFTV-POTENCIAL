@@ -1,6 +1,7 @@
 # Potencial CFTV
 
 - `painel/`: painel web (HTML/CSS/JS, publicado na Vercel).
+- `api/dvr-status.js`: teste real dos DVRs pela Vercel (IP/DDNS + porta), guardado no Upstash Redis.
 - `api/dvr-eventos.js` + `encaminhador/`: notificações enviadas pelos próprios DVRs (e-mail → painel), sem VPN. Veja [encaminhador/README.md](encaminhador/README.md).
 - `servidor/`: serviço de monitoramento real (FastAPI + PostgreSQL + FFmpeg/ONVIF) que implementa as rotas abaixo. Veja [servidor/README.md](servidor/README.md).
 
@@ -19,7 +20,7 @@ O painel tem dois modos, escolhidos em **Configurações › Conexão** (ou em `
 
 | Modo | O que faz |
 |---|---|
-| `demo` (padrão) | Usa as 31 lojas e seriais reais do inventário mais 7 lojas vistas no SIM Next ainda sem DVR cadastrado (38 no total). O status segue o retrato do SIM Next de 27/11/2026; IPs e histórico são **simulados**, gravados só no navegador. Nada real é alterado. |
+| `demo` (padrão) | Painel na Vercel. DVRs com **IP público ou DDNS** cadastrado (Editar DVR, ou o IP de acesso da loja) são **testados de verdade** pela própria Vercel (`api/dvr-status.js`: conexão TCP na porta do DVR, normalmente 37777, sem usuário/senha) a cada minuto com o painel aberto e a cada 5 min pelo encaminhador do Apps Script. DVR sem endereço mostra o retrato do SIM Next de 27/11/2026. Nada é simulado. IP interno (192.168.x, 10.x, Tailscale) não é alcançável pela internet e aparece como não verificado. O teste de vídeo de cada câmera (RTSP) continua precisando do monitor do `servidor/`. |
 | `api` | Lê e grava na API FastAPI do servidor Potencial CFTV. |
 
 ### Rotas que o painel usa no modo API

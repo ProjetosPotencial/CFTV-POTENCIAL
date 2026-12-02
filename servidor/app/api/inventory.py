@@ -53,7 +53,8 @@ async def list_stores(q: str = "", status: str = ""):
     out = []
     for r in rs:
         x = dict(r)
-        x["situation"] = ("SEM_DVR" if not x["devices"] else "CRITICO" if x["devices_fail"] else
+        x["situation"] = ("SO_LOCAL" if x.get("acesso_local") else
+                          ("SEM_CAMERAS" if x.get("sem_cameras") else "SEM_DVR") if not x["devices"] else "CRITICO" if x["devices_fail"] else
                           "ATENCAO" if x["devices_unstable"] or x["cameras_no_video"] else
                           "OK" if x["devices_online"] else "NAO_VERIFICADO")
         if not status or x["situation"] == status.upper():
@@ -74,8 +75,10 @@ async def get_store(store_id: int):
 async def create_store(body: StoreIn):
     async with db.pool().acquire() as conn:
         try:
-            r = await conn.fetchrow("INSERT INTO stores(name, code, city, notes) VALUES($1,$2,$3,$4) RETURNING *",
-                                    body.name, body.code, body.city, body.notes)
+            r = await conn.fetchrow("INSERT INTO stores(name, code, city, notes, sem_cameras, acesso_local, ip_acesso, dvr_info) "
+                                    "VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+                                    body.name, body.code, body.city, body.notes, body.sem_cameras, body.acesso_local,
+                                    body.ip_acesso, body.dvr_info)
         except asyncpg.UniqueViolationError:
             raise HTTPException(409, "Já existe uma loja com esse nome.")
         await _audit(conn, None, f"Loja cadastrada: {body.name}.", store=dict(r))
@@ -86,8 +89,10 @@ async def create_store(body: StoreIn):
 async def update_store(store_id: int, body: StoreIn):
     async with db.pool().acquire() as conn:
         try:
-            r = await conn.fetchrow("UPDATE stores SET name=$2, code=$3, city=$4, notes=$5, updated_at=now() WHERE id=$1 RETURNING *",
-                                    store_id, body.name, body.code, body.city, body.notes)
+            r = await conn.fetchrow("UPDATE stores SET name=$2, code=$3, city=$4, notes=$5, sem_cameras=$6, acesso_local=$7, ip_acesso=$8, "
+                                    "dvr_info=$9, updated_at=now() WHERE id=$1 RETURNING *",
+                                    store_id, body.name, body.code, body.city, body.notes, body.sem_cameras,
+                                    body.acesso_local, body.ip_acesso, body.dvr_info)
         except asyncpg.UniqueViolationError:
             raise HTTPException(409, "Já existe uma loja com esse nome.")
         if not r:

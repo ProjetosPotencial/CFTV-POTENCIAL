@@ -28,6 +28,9 @@ function encaminharNotificacoesDvr() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return; // outra execução ainda está rodando
 
+  // A cada 5 minutos, pede ao painel o teste real dos DVRs com IP/DDNS (funciona com o painel fechado).
+  verificarDvrsSeHora_(props, base, token);
+
   try {
     // Até onde já leu (em ms). Na 1ª vez, pega só a última hora.
     let ultimo = Number(props.getProperty("ULTIMO_MS")) || Date.now() - 3600e3;
@@ -73,6 +76,24 @@ function encaminharNotificacoesDvr() {
     }
   } finally {
     lock.releaseLock();
+  }
+}
+
+function verificarDvrsSeHora_(props, base, token) {
+  const ultima = Number(props.getProperty("ULTIMA_VERIFICACAO_MS")) || 0;
+  if (Date.now() - ultima < 5 * 60e3) return;
+  props.setProperty("ULTIMA_VERIFICACAO_MS", String(Date.now()));
+  try {
+    const res = UrlFetchApp.fetch(base + "/api/dvr-status", {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + token },
+      payload: JSON.stringify({ acao: "verificar" }),
+      muteHttpExceptions: true,
+    });
+    if (res.getResponseCode() !== 200) console.warn("Teste dos DVRs respondeu " + res.getResponseCode() + ": " + res.getContentText().slice(0, 300));
+  } catch (e) {
+    console.warn("Teste dos DVRs falhou: " + e);
   }
 }
 

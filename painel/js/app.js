@@ -80,7 +80,9 @@
     NAO_VERIFICADO: { label: "Não verificada", cls: "s-warn", color: "var(--warn)" },
     SEM_DVR: { label: "Sem DVR", cls: "s-idle", color: "var(--idle)" },
     SEM_CAMERAS: { label: "Sem câmeras", cls: "s-install", color: "var(--install)" },
+    SO_LOCAL: { label: "Só local", full: "Só local (sem acesso externo)", cls: "s-local", color: "var(--local)" },
   };
+  const hLabel = (v) => v.full || v.label;
   const healthBadge = (h) => `<span class="badge ${HEALTH[h].cls}">${HEALTH[h].label}</span>`;
   const evLabel = (t) => (DB.EVENT_TYPES[t] || { label: t }).label;
   function evBadge(t) {
@@ -105,6 +107,8 @@
   const chOfStore = (sid) => (idx.devByStore[sid] || []).flatMap((d) => idx.chByDev[d.id] || []);
   function storeHealth(sid) {
     const devs = idx.devByStore[sid] || [];
+    // marcação manual: câmeras funcionam na loja, mas o DVR não tem acesso externo (IP) para o painel checar
+    if ((idx.store[sid] || {}).acesso_local) return "SO_LOCAL";
     if (!devs.length) return (idx.store[sid] || {}).sem_cameras ? "SEM_CAMERAS" : "SEM_DVR";
     if (devs.some((d) => d.status === "OFFLINE" || d.status === "ERRO_AUTENTICACAO")) return "CRITICO";
     if (devs.some((d) => d.status === "INSTAVEL") || chOfStore(sid).some((c) => c.status === "SEM_VIDEO")) return "ATENCAO";
@@ -140,8 +144,8 @@
     const nAlert = S ? S.alerts.filter((a) => !a.ack).length : 0;
     $("#nav").innerHTML = PAGES.map(([id, label, icon]) => `<a href="#/${id}" class="${route === id ? "active" : ""}">${ic(icon)}<span>${label}</span>${id === "alertas" && nAlert ? `<span class="count">${nAlert}</span>` : ""}</a>`).join("");
     const c = DB.conn();
-    $("#sidebarFoot").innerHTML = `<div style="margin-bottom:6px">${c.mode === "demo" ? '<span class="mode-pill demo">● Modo demonstração</span>' : '<span class="mode-pill api">● Conectado à API</span>'}</div>
-      <div>${c.mode === "demo" ? "Dados simulados no navegador. Nada real é alterado." : esc(c.apiBase || "mesma origem")}</div>
+    $("#sidebarFoot").innerHTML = `<div style="margin-bottom:6px">${c.mode === "demo" ? '<span class="mode-pill api">● Teste real pela Vercel</span>' : '<span class="mode-pill api">● Conectado à API</span>'}</div>
+      <div>${c.mode === "demo" ? "DVRs com IP ou DDNS são testados de verdade a cada minuto. Sem endereço: retrato do SIM Next." : esc(c.apiBase || "mesma origem")}</div>
       <button class="btn sm theme-btn" data-act="theme">${ic("theme")} Tema: ${({ light: "claro", dark: "escuro" })[themeGet()] || "do sistema"}</button>${loginUser() ? `
       <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span>Conectado como <b>${esc(loginUser())}</b></span><a class="btn sm" href="/sair">Sair</a></div>` : ""}`;
     const crit = S && S.alerts.some((a) => a.severity === "critico" && !a.ack);
@@ -362,6 +366,7 @@
       kpi("Transmitindo", chOn, chs.length ? pct(chOn / chs.length) + " dos canais" : "—", "var(--ok)", "#/canais?status=TRANSMITINDO"),
       kpi("Sem vídeo", chNo, "DVR responde, câmera não", "var(--orange)", "#/canais?status=SEM_VIDEO"),
       kpi("Precisam de câmeras", stores.filter((s) => storeHealth(s.id) === "SEM_CAMERAS").length, "lojas ativas sem câmeras instaladas", "var(--install)", "#/lojas?situacao=SEM_CAMERAS"),
+      kpi("Só acesso local", stores.filter((s) => storeHealth(s.id) === "SO_LOCAL").length, "câmeras funcionam, sem acesso externo", "var(--local)", "#/lojas?situacao=SO_LOCAL"),
       kpi("Alertas ativos", alerts.filter((a) => !a.ack).length, `${alerts.filter((a) => a.severity === "critico").length} críticos`, "var(--bad)", "#/alertas"),
     ].join("");
 
@@ -391,14 +396,14 @@
     const dayChart = dayBars(dayList, [{ k: "crit", label: "DVR", color: "var(--bad)" }, { k: "warn", label: "Canal", color: "var(--orange)" }]);
 
     // visão por loja
-    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, OK: 3, SEM_DVR: 4, SEM_CAMERAS: 5 };
+    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, SO_LOCAL: 3, OK: 4, SEM_DVR: 5, SEM_CAMERAS: 6 };
     const tiles = stores.slice().sort((a, b) => order[storeHealth(a.id)] - order[storeHealth(b.id)] || a.name.localeCompare(b.name)).map((s) => {
       const h = storeHealth(s.id);
       const cs = chOfStore(s.id);
       const dv = idx.devByStore[s.id] || [];
       return `<div class="tile" style="--c:${HEALTH[h].color}" data-store="${s.id}">
         <div style="display:flex;justify-content:space-between;gap:6px;align-items:center"><span class="t-name" title="${esc(s.name)}">${esc(s.name)}</span>${healthBadge(h)}</div>
-        <div class="dots">${cs.length ? cs.map((c) => `<span class="dot" data-ch="${c.id}" title="Canal ${c.number} · ${esc(c.name)}: ${DB.CH_STATUS[c.status].label}" style="background:${DB.CH_STATUS[c.status].color}"></span>`).join("") : `<span class="faint" style="font-size:11.5px">${h === "SEM_CAMERAS" ? esc((s.city ? s.city + " · " : "") + "instalar câmeras") : "Canais a confirmar"}</span>`}</div>
+        <div class="dots">${cs.length ? cs.map((c) => `<span class="dot" data-ch="${c.id}" title="Canal ${c.number} · ${esc(c.name)}: ${DB.CH_STATUS[c.status].label}" style="background:${DB.CH_STATUS[c.status].color}"></span>`).join("") : `<span class="faint" style="font-size:11.5px">${h === "SEM_CAMERAS" ? esc((s.city ? s.city + " · " : "") + "instalar câmeras") : h === "SO_LOCAL" ? "funciona local · sem acesso externo" : "Canais a confirmar"}</span>`}</div>
         <div class="t-meta"><span>${dv.map((d) => esc(connOf(d))).join(", ") || "—"}</span><span>${cs.filter((c) => c.status === "TRANSMITINDO").length}/${cs.length} câm.</span></div></div>`;
     }).join("");
 
@@ -409,7 +414,7 @@
     const html = `
       <div class="toolbar">
         ${sel("conexao", fConn, opt("", "Todas as conexões", fConn) + conns.map((c) => opt(c, c, fConn)).join(""))}
-        ${sel("situacao", fHealth, opt("", "Todas as situações", fHealth) + Object.entries(HEALTH).map(([k, v]) => opt(k, v.label, fHealth)).join(""))}
+        ${sel("situacao", fHealth, opt("", "Todas as situações", fHealth) + Object.entries(HEALTH).map(([k, v]) => opt(k, hLabel(v), fHealth)).join(""))}
         ${sel("dias", days, [7, 14, 30].map((d) => opt(d, `Últimos ${d} dias`, days)).join(""))}
         ${fConn || fHealth ? `<button class="btn ghost sm" data-go="#/dashboard">${ic("x")} Limpar filtros</button>` : ""}
         <span class="spacer"></span>
@@ -445,7 +450,7 @@
     const html = `
       <div class="toolbar">
         <div class="search">${ic("search")}<input class="input" data-param="q" placeholder="Buscar loja, cidade ou serial…" value="${esc(p.q || "")}"></div>
-        <select class="select" data-param="situacao">${opt("", "Todas as situações", fh)}${Object.entries(HEALTH).map(([k, v]) => opt(k, v.label, fh)).join("")}</select>
+        <select class="select" data-param="situacao">${opt("", "Todas as situações", fh)}${Object.entries(HEALTH).map(([k, v]) => opt(k, hLabel(v), fh)).join("")}</select>
         <span class="spacer"></span>
         <button class="btn primary" data-act="newStore">${ic("plus")} Nova loja</button>
       </div>
@@ -457,7 +462,7 @@
           const cs = chOfStore(s.id);
           const on = cs.filter((c) => c.status === "TRANSMITINDO").length;
           const last = dv.map((d) => d.last_seen).filter(Boolean).sort().pop();
-          return `<tr class="clickable" data-store="${s.id}"><td><div class="row-title">${esc(s.name)}</div><div class="row-sub">${[s.code && "Cód. " + s.code, s.city].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</div></td>
+          return `<tr class="clickable" data-store="${s.id}"><td><div class="row-title">${esc(s.name)}</div><div class="row-sub">${[s.code && "Cód. " + s.code, s.city, s.acesso_local && (s.ip_acesso ? "Acesso: " + s.ip_acesso : "sem IP de acesso")].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</div></td>
             <td class="num">${dv.length}</td>
             <td><div style="display:flex;align-items:center;gap:8px"><div class="mini-bar">${miniBar(cs)}</div><span class="muted" style="font-size:12px">${on}/${cs.length}</span></div></td>
             <td>${healthBadge(storeHealth(s.id))}</td><td class="hide-sm muted">${last ? fmtAgo(last) : "—"}</td>
@@ -472,16 +477,24 @@
 
   function storeForm(s) {
     s = s || { name: "", code: "", city: "", notes: "" };
+    const manual = s.acesso_local ? "SO_LOCAL" : s.sem_cameras ? "SEM_CAMERAS" : "";
     const m = openModal(`${modalHead(s.id ? "Editar loja" : "Nova loja")}<form id="fStore"><div class="modal-b"><div class="form">
       <div class="field full"><label>Nome da unidade *</label><input class="input" name="name" required maxlength="80" value="${esc(s.name)}"></div>
       <div class="field"><label>Código</label><input class="input" name="code" maxlength="20" value="${esc(s.code)}"></div>
       <div class="field"><label>Cidade / UF</label><input class="input" name="city" maxlength="60" value="${esc(s.city)}"></div>
+      <div class="field full"><label>Situação marcada manualmente</label><select class="select" name="manual">
+        ${opt("", "Automática (pelo status do DVR)", manual)}${opt("SO_LOCAL", "Só local: câmeras funcionam na loja, sem acesso externo", manual)}${opt("SEM_CAMERAS", "Sem câmeras: precisa instalar", manual)}</select>
+        <span class="hint">Use “Só local” quando as câmeras gravam e aparecem no monitor da loja, mas o DVR (outra marca/modelo) não tem acesso de fora. Volte para “Automática” quando o acesso pelo IP funcionar.</span></div>
+      <div class="field"><label>IP / endereço para acesso externo</label><input class="input" name="ip_acesso" maxlength="120" placeholder="ex.: 177.10.20.30:37777 ou loja.ddns.net" value="${esc(s.ip_acesso || "")}"></div>
+      <div class="field"><label>Marca / modelo do DVR</label><input class="input" name="dvr_info" maxlength="80" placeholder="ex.: Hikvision DS-7104" value="${esc(s.dvr_info || "")}"></div>
       <div class="field full"><label>Observações</label><textarea class="input" name="notes" rows="3" maxlength="500">${esc(s.notes)}</textarea></div>
       </div></div><div class="modal-f"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>`);
     $("#fStore", m.el).addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       f.name = f.name.trim();
+      f.acesso_local = f.manual === "SO_LOCAL"; f.sem_cameras = f.manual === "SEM_CAMERAS"; delete f.manual;
+      f.ip_acesso = (f.ip_acesso || "").trim(); f.dvr_info = (f.dvr_info || "").trim();
       if (f.name.length < 2) return toast("Informe o nome da loja.", "bad");
       try { await busy(e.submitter, () => DB.saveStore(Object.assign({}, s, f))); m.close(); toast("Loja salva.", "ok"); await reload(); render(); } catch (err) { toast(esc(err.message), "bad"); }
     });
@@ -496,6 +509,8 @@
     const m = openModal(`${modalHead(esc(s.name), [s.code && "Cód. " + s.code, s.city].filter(Boolean).map(esc).join(" · ") || "Loja")}
       <div class="modal-b" style="display:flex;flex-direction:column;gap:16px">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${healthBadge(storeHealth(id))}<span class="tag">Disponibilidade DVR 30 d: ${pct(av.devAvail)}</span><span class="tag">Canais 30 d: ${pct(av.chAvail)}</span><span class="tag">${av.incidents} incidentes</span></div>
+        ${s.acesso_local ? `<div class="callout local">${ic("info")}<div><b>Câmeras funcionam na loja, mas sem acesso externo.</b> ${s.dvr_info ? "DVR " + esc(s.dvr_info) + ". " : ""}${s.ip_acesso ? `IP de acesso cadastrado: <span class="mono">${esc(s.ip_acesso)}</span>. Assim que o painel conseguir falar com esse endereço, volte a situação para “Automática”.` : "Para o painel monitorar, o DVR precisa de um IP de acesso (IP fixo ou DDNS com a porta liberada no roteador, ou VPN). Cadastre o IP em “Editar loja” quando houver."}</div></div>` : ""}
+        ${s.acesso_externo ? `<div class="callout ${s.acesso_externo.estado === "ONLINE" ? "ok" : s.acesso_externo.estado === "OFFLINE" ? "bad" : "warn"}">${ic("info")}<div><b>Teste real do acesso externo (${esc(s.ip_acesso)}): ${s.acesso_externo.estado === "ONLINE" ? "respondeu" : s.acesso_externo.estado === "OFFLINE" ? "sem resposta" : "rede interna"}</b>, ${fmtAgo(s.acesso_externo.checked_at)}.<br>${esc(s.acesso_externo.detalhe || "")}${s.acesso_externo.estado === "ONLINE" ? "<br>O DVR desta loja está alcançável pela internet. Dá para cadastrar o DVR com esse endereço e voltar a situação para “Automática”." : ""}</div></div>` : ""}
         ${s.notes ? `<div class="callout info">${ic("info")}<div>${esc(s.notes)}</div></div>` : ""}
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="editStore" data-id="${id}">${ic("edit")} Editar loja</button><button class="btn sm" data-act="newDevice" data-store="${id}">${ic("plus")} Adicionar DVR</button><button class="btn sm" data-go="#/historico?loja=${id}">${ic("historico")} Histórico</button></div>
         ${dv.map((d) => `<div class="card"><div class="card-h clickable" data-dev="${d.id}"><div><h3>${esc(d.model || "DVR")} · <span class="mono">${esc(d.serial)}</span></h3><div class="sub">${d.host ? esc(d.host) + ":" + d.port : "Sem IP"} · ${esc(connOf(d))} · ${d.last_check ? "verificado " + fmtAgo(d.last_check) : "nunca verificado"}</div></div><span class="spacer"></span>${devBadge(d.status)}</div>
@@ -592,7 +607,7 @@
         <span class="spacer"></span>
         <button class="btn primary" data-act="newDevice">${ic("plus")} Novo DVR</button>
       </div>
-      ${noRoute ? `<div class="callout warn">${ic("info")}<div><b>${noRoute} DVR(s) sem IP acessível</b> (P2P/Relay). O app do fabricante alcança esses equipamentos pela nuvem dele, mas o servidor não. Para monitorar, cadastre o IP pela VPN/Tailscale/MikroTik. Eles ficam como “Não verificado”, nunca como online.</div></div>` : ""}
+      ${noRoute ? `<div class="callout warn">${ic("info")}<div><b>${noRoute} DVR(s) sem endereço cadastrado.</b> Para o painel testar de verdade, clique em editar e preencha o IP público ou o DDNS da loja (ex.: loja.ddns-intelbras.com.br) e a porta do DVR (normalmente 37777, liberada no roteador). Enquanto isso, o status deles é o retrato do SIM Next de 27/11/2026, não um teste do painel.</div></div>` : ""}
       <div class="card"><div class="card-h"><h3>Equipamentos cadastrados</h3><span class="sub">${rows.length} de ${S.devices.length}</span></div>
       <div class="card-b flush table-wrap"><table>
         <thead><tr><th>Loja</th><th>Modelo / Serial</th><th class="hide-sm">IP / Porta</th><th>Conexão</th><th class="num">Canais</th><th>Status</th><th class="hide-sm">Última comunicação</th><th></th></tr></thead>
@@ -602,7 +617,7 @@
           <td class="hide-sm mono">${d.host ? esc(d.host) + ":" + d.port : '<span class="faint">Não configurado : ' + d.port + "</span>"}</td>
           <td><span class="tag">${esc(connOf(d))}</span></td>
           <td class="num">${d.channels || '<span class="faint">a confirmar</span>'}</td>
-          <td>${devBadge(d.status)}${d.latency_ms ? `<div class="row-sub">${d.latency_ms} ms</div>` : ""}</td>
+          <td>${devBadge(d.status)}<div class="row-sub">${d.real ? "teste real" + (d.latency_ms ? " · " + d.latency_ms + " ms" : "") : d.host ? "aguardando teste" : "retrato SIM Next"}</div></td>
           <td class="hide-sm muted">${d.last_seen ? fmtAgo(d.last_seen) : "—"}</td>
           <td><div class="actions"><button class="btn sm" data-act="testDev" data-id="${d.id}" title="Testar conectividade">${ic("play")} Testar</button><button class="btn sm hide-sm" data-act="editDev" data-id="${d.id}">${ic("edit")}</button><button class="btn sm danger hide-sm" data-act="delDev" data-id="${d.id}">${ic("trash")}</button></div></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Nenhum DVR encontrado.</td></tr>`}</tbody></table></div></div>`;
     return { title: "DVRs", sub: "Cadastro e gerenciamento dos equipamentos", html };
@@ -622,7 +637,7 @@
       <div class="field"><label>Canais *</label><input class="input" type="number" name="channels" min="0" max="128" value="${esc(d.channels)}"><span class="hint">Reduzir não apaga canais sem sua confirmação.</span></div>
       <div class="section-t">Rede</div>
       <div class="field"><label>Tipo de conexão</label><select class="select" name="mode">${modes.map((x) => opt(x, x, d.mode)).join("")}</select></div>
-      <div class="field"><label>IP ou hostname</label><input class="input mono" name="host" placeholder="10.20.1.10 ou loja.ddns.net" value="${esc(d.host)}"><span class="hint">Deixe vazio se ainda não houver rota (P2P/Relay).</span></div>
+      <div class="field"><label>IP ou hostname</label><input class="input mono" name="host" placeholder="loja.ddns-intelbras.com.br ou 177.10.20.30" value="${esc(d.host)}"><span class="hint">IP público ou DDNS da loja. O painel testa pela internet, então a porta precisa estar liberada no roteador. IP interno (192.168…) não é alcançado.</span></div>
       <div class="field"><label>Porta de serviço</label><input class="input" type="number" name="port" min="1" max="65535" value="${esc(d.port)}"></div>
       <div class="field"><label>Porta RTSP</label><input class="input" type="number" name="rtsp_port" min="1" max="65535" value="${esc(d.rtsp_port)}"></div>
       <div class="field"><label>Porta ONVIF (HTTP)</label><input class="input" type="number" name="onvif_port" min="1" max="65535" value="${esc(d.onvif_port)}"></div>
@@ -887,7 +902,7 @@
         <div class="card kpi" style="--accent:var(--brand)"><span class="label">Próximo ciclo</span><span class="value" id="cycleCount">—</span><span class="foot">a cada ${st.poll_interval} s · timeout ${st.timeout_s} s · ${st.retries} tentativas</span></div>
         <div class="card kpi" style="--accent:var(--ok)"><span class="label">Último ciclo</span><span class="value" style="font-size:20px">${lastCycle ? fmtAgo(lastCycle) : "—"}</span><span class="foot">${live.length} DVRs com rota · ${st.concurrency} em paralelo</span></div>
         <div class="card kpi" style="--accent:var(--orange)"><span class="label">Verificação RTSP</span><span class="value" style="font-size:20px">a cada ${st.rtsp_interval} s</span><span class="foot">máx. ${st.rtsp_concurrency} fluxos simultâneos · timeout ${st.rtsp_timeout_s} s</span></div>
-        <div class="card kpi" style="--accent:var(--warn)"><span class="label">Sem rota direta</span><span class="value">${noRoute.length}</span><span class="foot">P2P/Relay: precisam de VPN</span></div>
+        <div class="card kpi" style="--accent:var(--warn)"><span class="label">Sem rota direta</span><span class="value">${noRoute.length}</span><span class="foot">sem IP/DDNS cadastrado</span></div>
       </div>
       <div class="toolbar"><button class="btn primary" data-act="runNow">${ic("refresh")} Verificar agora</button><span class="muted" style="font-size:12.5px">O monitor roda em segundo plano no servidor. Esta tela acompanha o resultado em tempo real.</span></div>
       <div class="grid g3">
@@ -896,14 +911,14 @@
           <tbody>${rows.map((d) => `<tr class="clickable" data-dev="${d.id}"><td><div class="row-title">${esc(storeName(d.store_id))}</div><div class="row-sub mono">${esc(d.serial)}</div></td><td class="hide-sm mono">${esc(d.host)}:${d.port}</td><td>${devBadge(d.status)}</td><td class="num">${d.latency_ms ? d.latency_ms + " ms" : "—"}</td><td class="hide-sm muted">${fmtAgo(d.last_check)}</td><td><div class="actions"><button class="btn sm" data-act="testDev" data-id="${d.id}">${ic("play")}</button></div></td></tr>`).join("") || '<tr><td colspan="6" class="empty">Nenhum DVR com IP cadastrado.</td></tr>'}</tbody></table></div></div>
         <div class="card"><div class="card-h"><h3>Atividade em tempo real</h3></div><div class="card-b"><div class="log" style="max-height:520px">${feed.map((e) => { const sev = (DB.EVENT_TYPES[e.type] || {}).sev; return `<div><span class="dim">${fmtDate(e.ts)}</span> <span class="${sev === "critico" ? "bad" : sev === "atencao" ? "warn" : sev === "ok" ? "ok" : ""}">${esc(evLabel(e.type))}</span> · ${esc(storeName(e.store_id))}${e.channel_id && idx.ch[e.channel_id] ? " · CH" + idx.ch[e.channel_id].number : ""}</div>`; }).join("") || '<span class="dim">Sem atividade.</span>'}</div></div></div>
       </div>
-      ${noRoute.length ? `<div class="card"><div class="card-h"><h3>Equipamentos sem rota direta</h3><span class="sub">não são simulados como online</span></div><div class="card-b flush table-wrap"><table><thead><tr><th>Loja</th><th>Serial</th><th>Conexão</th><th>Próximo passo</th><th></th></tr></thead><tbody>
-        ${noRoute.map((d) => `<tr><td class="row-title">${esc(storeName(d.store_id))}</td><td class="mono">${esc(d.serial)}</td><td><span class="tag">${esc(connOf(d))}</span></td><td class="muted">Cadastrar IP via VPN/Tailscale/MikroTik, ou integrar a nuvem do fabricante</td><td><div class="actions"><button class="btn sm" data-act="editDev" data-id="${d.id}">${ic("edit")} Configurar IP</button></div></td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+      ${noRoute.length ? `<div class="card"><div class="card-h"><h3>Equipamentos sem rota direta</h3><span class="sub">sem IP/DDNS, o painel não testa</span></div><div class="card-b flush table-wrap"><table><thead><tr><th>Loja</th><th>Serial</th><th>Conexão</th><th>Próximo passo</th><th></th></tr></thead><tbody>
+        ${noRoute.map((d) => `<tr><td class="row-title">${esc(storeName(d.store_id))}</td><td class="mono">${esc(d.serial)}</td><td><span class="tag">${esc(connOf(d))}</span></td><td class="muted">Cadastrar IP público ou DDNS e a porta (37777)</td><td><div class="actions"><button class="btn sm" data-act="editDev" data-id="${d.id}">${ic("edit")} Configurar IP</button></div></td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
     return {
       title: "Monitoramento", sub: "Verificações automáticas de DVRs e canais", html,
       after() { if (!nextCycle || nextCycle < Date.now()) nextCycle = Date.now() + cycleMs(); updateCountdown(); },
     };
   };
-  function cycleMs() { return DB.mode === "demo" ? 20e3 : (window.PCFTV_CONFIG.refreshSeconds || 30) * 1000; }
+  function cycleMs() { return DB.mode === "demo" ? 60e3 : (window.PCFTV_CONFIG.refreshSeconds || 30) * 1000; }
   function updateCountdown() {
     const el = $("#cycleCount");
     if (el) el.textContent = Math.max(0, Math.round((nextCycle - Date.now()) / 1000)) + " s";
@@ -1225,7 +1240,7 @@
         <div style="display:flex;gap:8px"><button class="btn primary" type="submit">Salvar regras</button><button class="btn" type="button" data-act="testSlack">${ic("slack")} Enviar teste</button></div></form>`;
     } else if (tab === "conexao") {
       body = `<form id="fConn" style="max-width:640px;display:flex;flex-direction:column;gap:14px">
-        <div class="field"><label>Fonte de dados</label><select class="select" name="mode">${opt("demo", "Demonstração (dados simulados no navegador)", c.mode)}${opt("api", "API do servidor Potencial CFTV", c.mode)}</select></div>
+        <div class="field"><label>Fonte de dados</label><select class="select" name="mode">${opt("demo", "Painel na Vercel (teste real dos DVRs com IP/DDNS)", c.mode)}${opt("api", "API do servidor Potencial CFTV", c.mode)}</select></div>
         <div class="field"><label>URL da API</label><input class="input mono" name="apiBase" placeholder="https://cftv-api.seudominio.com.br" value="${esc(c.apiBase)}"><span class="hint">Vazio = mesma origem. Na Vercel com CFTV_API_URL configurada, deixe vazio (a Vercel encaminha para o monitor e guarda o token). Sem isso, use a URL HTTPS publicada do servidor.</span></div>
         <div class="field"><label>Token de acesso</label><input class="input mono" type="password" name="apiToken" autocomplete="off" placeholder="${c.apiToken ? "•••••••• (salvo neste navegador)" : "opcional"}"><span class="hint">Enviado como “Authorization: Bearer”. Fica só neste navegador. Com a URL vazia na Vercel, deixe vazio também.</span></div>
         <div class="callout info">${ic("info")}<div>A Vercel não alcança a rede 192.168.0.x. Para dados reais, a API precisa estar publicada com HTTPS (por exemplo, Cloudflare Tunnel ou Tailscale Funnel) e liberar CORS para o domínio do painel.</div></div>
@@ -1234,7 +1249,7 @@
     } else {
       body = `<div style="max-width:680px;display:flex;flex-direction:column;gap:12px;font-size:13px">
         <dl class="kv"><dt>Versão do painel</dt><dd>2.0.0</dd><dt>Fonte de dados</dt><dd>${c.mode === "demo" ? "Demonstração" : "API · " + esc(c.apiBase || "mesma origem")}</dd><dt>Lojas / DVRs / canais</dt><dd>${S.stores.length} / ${S.devices.length} / ${S.channels.length}</dd></dl>
-        ${c.mode === "demo" ? `<div class="callout warn">${ic("info")}<div>No modo demonstração, as lojas e seriais são reais e o status segue o retrato do SIM Next de 27/11/2026 (veja as observações de cada loja). IPs e histórico são simulados. Você pode restaurar os dados de exemplo a qualquer momento.</div></div><div><button class="btn danger" data-act="resetDemo">Restaurar dados de demonstração</button></div>` : ""}</div>`;
+        ${c.mode === "demo" ? `<div class="callout warn">${ic("info")}<div>Lojas e seriais são reais. DVRs com IP público ou DDNS cadastrado são testados de verdade pela Vercel a cada minuto (e a cada 5 min pelo encaminhador, mesmo com o painel fechado). Os sem endereço mostram o retrato do SIM Next de 27/11/2026. Nada é simulado. O cadastro fica guardado neste navegador; os endereços e resultados dos testes ficam também no servidor.</div></div><div><button class="btn danger" data-act="resetDemo">Restaurar cadastro inicial</button></div>` : ""}</div>`;
     }
     const html = `<div class="card"><div class="card-b"><div class="tabs">${tabs.map(([k, l]) => `<button class="${tab === k ? "active" : ""}" data-set="tab" data-val="${k}">${l}</button>`).join("")}</div>${body}</div></div>`;
     return {
@@ -1351,8 +1366,8 @@
       } catch (e) { out.innerHTML = `<div class="log"><div class="bad">✖ Sem resposta: ${esc(e.message)}. Verifique HTTPS, CORS e se a API está publicada.</div></div>`; }
     },
     async resetDemo() {
-      if (!(await confirmBox("Restaurar demonstração", "Os dados simulados deste navegador voltam ao estado inicial.", { ok: "Restaurar" }))) return;
-      DB.resetDemo(); await reload(); render(); toast("Dados de demonstração restaurados.", "ok");
+      if (!(await confirmBox("Restaurar cadastro inicial", "O cadastro deste navegador volta ao inventário inicial (endereços digitados aqui são apagados deste navegador).", { ok: "Restaurar" }))) return;
+      DB.resetDemo(); await reload(); render(); toast("Cadastro inicial restaurado.", "ok");
     },
   };
   function closeOverlays() { $$(".overlay").forEach((o) => o.remove()); }
@@ -1415,13 +1430,18 @@
     }
     if (!S || Date.now() < nextCycle) return;
     nextCycle = Date.now() + cycleMs();
-    if ($(".overlay")) { const ch = DB.tick(); announce(ch); return; } // não redesenha com formulário aberto
-    announce(DB.tick());
+    const ch = await DB.tick();
+    announce(ch);
+    if ($(".overlay")) return; // não redesenha com formulário aberto
     if (await reload(true)) render();
   }, 1000);
 
   (async function start() {
     nextCycle = Date.now() + cycleMs();
     if (await reload()) render();
+    // primeiro teste real logo ao abrir, sem esperar o ciclo
+    const ch = await DB.tick();
+    announce(ch);
+    if (!$(".overlay") && (await reload(true))) render();
   })();
 })();

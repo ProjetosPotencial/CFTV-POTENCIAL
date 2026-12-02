@@ -55,6 +55,7 @@
   --idle: #868B96;
   --info: #0EA5E9;
   --install: #4F46E5;
+  --local: #C026D3;
 
   color-scheme: light;
 }
@@ -270,6 +271,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .s-auth { background: var(--lavender-100); color: var(--lavender-800); --dot: var(--auth); }
 .s-idle { background: var(--surface-muted); color: var(--text-subtle); --dot: var(--idle); }
 .s-info { background: var(--status-info-bg); color: var(--status-info-fg); --dot: var(--info); }
+.s-local { background: color-mix(in srgb, var(--local) 16%, var(--surface-default)); color: var(--text-strong); --dot: var(--local); }
 .s-install { background: color-mix(in srgb, var(--install) 18%, var(--surface-default)); color: var(--text-strong); --dot: var(--install); }
 .pulse::before { animation: pulse 1.6s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
@@ -337,7 +339,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .callout.info { background: var(--status-info-bg); color: var(--text-strong); }
 .callout.info svg { color: var(--status-info-fg); }
 .callout.bad { background: var(--status-error-bg); color: var(--text-strong); }
+.callout.local { background: color-mix(in srgb, var(--local) 12%, var(--surface-default)); color: var(--text-strong); }
+.callout.local svg { color: var(--local); }
 .callout.bad svg { color: var(--status-error-fg); }
+.callout.ok { background: var(--status-success-bg); color: var(--text-strong); }
+.callout.ok svg { color: var(--status-success-fg); }
 
 .log { font-family: var(--mono); font-size: 12.5px; background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px; max-height: 280px; overflow: auto; white-space: pre-wrap; line-height: 1.65; color: var(--text-default); overflow-wrap: anywhere; }
 .log .ok { color: var(--status-success-fg); } .log .bad { color: var(--status-error-fg); } .log .warn { color: var(--status-warning-fg); } .log .dim { color: var(--text-subtle); }
