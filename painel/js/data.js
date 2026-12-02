@@ -153,9 +153,20 @@
     { id: "araraquara-ddns-2026-11-30", name: "Araraquara", set: { acesso_local: true, ip_acesso: "sppeararaquara.ddns-intelbras.com.br", dvr_info: "Intelbras (DDNS Intelbras)" },
       note: "30/11/2026: acesso externo pelo DDNS sppeararaquara.ddns-intelbras.com.br (a confirmar porta e teste pelo monitor)." },
   ];
+  const FAKE_HOST = /^10\.2\d\.\d{1,2}1\.10$/;
   function applyStorePatches(st) {
     st.patches = st.patches || [];
     let changed = false;
+    // 01/12/2026: o painel passou a testar os DVRs de verdade. Remove o que era simulado.
+    if (!st.patches.includes("sem-simulacao-2026-12-01")) {
+      st.devices.forEach((d) => {
+        if (d.host && FAKE_HOST.test(d.host)) {
+          Object.assign(d, { host: "", mode: d.p2p_mode || d.mode, username: "", has_password: false, last_check: null, last_seen: null, latency_ms: null });
+        }
+      });
+      st.events = st.events.filter((e) => e.type === "CADASTRO" || e.open);
+      st.patches.push("sem-simulacao-2026-12-01"); changed = true;
+    }
     STORE_PATCHES.forEach((p) => {
       if (st.patches.includes(p.id)) return;
       const s = st.stores.find((x) => x.name === p.name);
@@ -198,14 +209,12 @@
       const lastOk = status === "OFFLINE" ? now - (2 + r() * 30) * H : now - r() * 50e3;
       const dev = {
         id: sid, store_id: sid, manufacturer: unknown ? "" : "Intelbras", model, serial,
-        host: unknown ? "" : `10.${20 + Math.floor(i / 10)}.${(i % 10) * 10 + 1}.10`,
-        port: 37777, rtsp_port: 554, onvif_port: 80, mode: unknown ? mode : "VPN", p2p_mode: mode,
-        protocol: unknown ? "A confirmar" : "ONVIF + RTSP", username: unknown ? "" : "monitor",
-        has_password: !unknown, channels: nch, poll_interval: 60, status,
+        // Sem IP inventado: o endereço real (IP público ou DDNS) é cadastrado em Editar DVR.
+        host: "", port: 37777, rtsp_port: 554, onvif_port: 80, mode, p2p_mode: mode,
+        protocol: unknown ? "A confirmar" : "ONVIF + RTSP", username: "",
+        has_password: false, channels: nch, poll_interval: 60, status,
         status_since: new Date(status === "ONLINE" ? now - (3 + r() * 20) * 24 * H : status === "OFFLINE" ? lastOk : now - (1 + r() * 10) * H).toISOString(),
-        last_check: unknown ? null : new Date(now - r() * 55e3).toISOString(),
-        last_seen: unknown ? null : new Date(lastOk).toISOString(),
-        latency_ms: status === "ONLINE" ? Math.round(18 + r() * 60) : status === "INSTAVEL" ? Math.round(240 + r() * 500) : null,
+        last_check: null, last_seen: null, latency_ms: null,
         onvif: unknown ? null : { supported: true, firmware: "4.001.0000000.3", profiles: nch },
       };
       devices.push(dev);
@@ -233,30 +242,10 @@
       stores.push({ id: sid, name, code, city, sem_cameras: true, notes: `Loja ativa (${tipo}) sem câmeras: precisa instalar câmeras. Fonte: planilha de lojas de 30/11/2026.` });
     });
 
-    // histórico dos últimos 30 dias
-    const known = devices.filter((d) => d.channels > 0);
-    for (let k = 0; k < 95; k++) {
-      const d = known[Math.floor(r() * known.length)];
-      const t = now - r() * 30 * 24 * H;
-      const dur = Math.round((5 + r() * (r() < 0.2 ? 600 : 90)) * 60);
-      const kind = r();
-      if (kind < 0.45) {
-        events.push(ev(t, d, null, "DVR_OFFLINE", `DVR sem resposta na porta ${d.port} após 3 tentativas.`, dur, t + dur * 1000));
-        events.push(ev(t + dur * 1000, d, null, "DVR_ONLINE", `DVR voltou a responder (${Math.round(20 + r() * 50)} ms).`));
-      } else if (kind < 0.85) {
-        const chs = channels.filter((c) => c.device_id === d.id);
-        const c = chs[Math.floor(r() * chs.length)];
-        events.push(ev(t, d, c, "CANAL_SEM_VIDEO", `Fluxo RTSP abriu, mas nenhum quadro foi recebido em 10 s.`, dur, t + dur * 1000));
-        events.push(ev(t + dur * 1000, d, c, "CANAL_VOLTOU", `Canal voltou a transmitir.`));
-      } else if (kind < 0.95) {
-        events.push(ev(t, d, null, "DVR_INSTAVEL", `Perda de 40% dos pacotes e latência acima de 500 ms.`, Math.round(dur / 3), t + dur * 333));
-      } else {
-        events.push(ev(t, d, null, "AUTH_FALHA", `Usuário ou senha recusados pelo DVR.`, dur, t + dur * 1000));
-      }
-    }
+    // Sem histórico inventado: o histórico real começa no primeiro teste feito pela Vercel.
     // eventos abertos (estado atual)
     devices.forEach((d) => {
-      if (d.status === "OFFLINE") events.push(ev(Date.parse(d.status_since), d, null, "DVR_OFFLINE", `DVR sem resposta na porta ${d.port} após 3 tentativas.`, null, null));
+      if (d.status === "OFFLINE") events.push(ev(Date.parse(d.status_since), d, null, "DVR_OFFLINE", "SIM Next 27/11/2026: offline (retrato, não testado pelo painel).", null, null));
       if (d.status === "INSTAVEL") events.push(ev(Date.parse(d.status_since), d, null, "DVR_INSTAVEL", "Respostas intermitentes: 2 de 5 tentativas falharam.", null, null));
       if (d.status === "ERRO_AUTENTICACAO") events.push(ev(Date.parse(d.status_since), d, null, "AUTH_FALHA", "Usuário ou senha recusados pelo DVR.", null, null));
     });
@@ -413,7 +402,7 @@
     if (e) { e.open = false; e.recovered_at = nowIso(); e.duration_s = Math.round((Date.now() - Date.parse(e.ts)) / 1000); }
     return e;
   }
-  function setDevStatus(st, d, status, why) {
+  function setDevStatus(st, d, status, why, real) {
     const prev = d.status;
     if (prev === status) return null;
     d.status = status; d.status_since = nowIso();
@@ -433,7 +422,11 @@
       const closed = closeOpen(st, (x) => x.device_id === d.id && !x.channel_id && ["DVR_OFFLINE", "AUTH_FALHA", "DVR_INSTAVEL", "SEM_COMUNICACAO"].includes(x.type));
       out = demoEvent(st, d, null, "DVR_ONLINE", "DVR voltou a responder" + (closed ? " após " + fmtDur(closed.duration_s) : "") + ".");
       d.latency_ms = 20 + Math.round(Math.random() * 50); d.last_seen = nowIso();
-      chs.forEach((c) => { if (c.status !== "SEM_VIDEO") { c.status = "TRANSMITINDO"; c.status_since = nowIso(); c.last_frame = nowIso(); c.fps = 15; } });
+      if (real) chs.forEach((c) => { if (c.status === "OFFLINE") { c.status = "NAO_VERIFICADO"; c.status_since = nowIso(); } });
+      else chs.forEach((c) => { if (c.status !== "SEM_VIDEO") { c.status = "TRANSMITINDO"; c.status_since = nowIso(); c.last_frame = nowIso(); c.fps = 15; } });
+    } else if (status === "NAO_VERIFICADO" && real) {
+      out = demoEvent(st, d, null, "CADASTRO", why || "DVR sem endereço alcançável pela internet.");
+      d.latency_ms = null;
     }
     return out;
   }
@@ -447,47 +440,87 @@
     return Math.floor(h / 24) + " d " + (h % 24) + " h";
   }
 
-  function demoTick() {
-    const st = demoState();
-    const now = nowIso();
-    const changes = [];
+  // ---------- teste real pela Vercel (api/dvr-status.js) ----------
+  // DVR com IP público ou DDNS: a Vercel abre uma conexão na porta do DVR (sem usuário/senha).
+  // Sem endereço: fica com o retrato do SIM Next e nunca é simulado.
+  const LS_ALVOS = "pcftv-alvos-enviados";
+  const devKey = (d) => "dvr:" + (d.serial || "id" + d.id);
+  const storeKey = (s) => "loja:" + s.name;
+  function splitHost(h, porta) {
+    const m = String(h || "").trim().match(/^(?:[a-z]+:\/\/)?([^/:]+)(?::(\d{1,5}))?/i);
+    return m ? { host: m[1], porta: Number(m[2]) || Number(porta) || 37777 } : null;
+  }
+  function realTargets(st) {
+    const out = [];
+    const nameOf = (id) => (st.stores.find((x) => x.id === id) || {}).name || "";
     st.devices.forEach((d) => {
-      if (!d.host) return;
-      d.last_check = now;
-      if (d.status === "ONLINE") { d.last_seen = now; d.latency_ms = Math.max(8, Math.round((d.latency_ms || 30) + (Math.random() - 0.5) * 12)); }
+      const h = d.host && splitHost(d.host, d.port);
+      if (h) out.push({ chave: devKey(d), host: h.host, porta: h.porta, nome: nameOf(d.store_id) + " · " + (d.serial || "DVR"), serial: d.serial || "", loja: nameOf(d.store_id) });
     });
-    st.channels.forEach((c) => {
-      const d = st.devices.find((x) => x.id === c.device_id);
-      if (d && d.status === "ONLINE") { c.last_check = now; if (c.status === "TRANSMITINDO") { c.last_frame = now; c.fps = 14 + Math.round(Math.random()); } }
+    st.stores.forEach((s) => {
+      const temDvrComIp = st.devices.some((d) => d.store_id === s.id && d.host);
+      const h = !temDvrComIp && s.ip_acesso && splitHost(s.ip_acesso, 37777);
+      if (h) out.push({ chave: storeKey(s), host: h.host, porta: h.porta, nome: s.name + " (acesso externo da loja)", serial: "", loja: s.name });
     });
-    const r = Math.random();
-    const live = st.devices.filter((d) => d.host);
-    if (r < 0.22) {
-      const bad = live.filter((d) => d.status !== "ONLINE");
-      const d = bad[Math.floor(Math.random() * bad.length)];
-      if (d) changes.push(setDevStatus(st, d, "ONLINE"));
-    } else if (r < 0.34) {
-      const ok = live.filter((d) => d.status === "ONLINE");
-      const d = ok[Math.floor(Math.random() * ok.length)];
-      if (d) changes.push(setDevStatus(st, d, Math.random() < 0.7 ? "OFFLINE" : "INSTAVEL"));
-    } else if (r < 0.52) {
-      const pool = st.channels.filter((c) => c.status === "TRANSMITINDO" || c.status === "SEM_VIDEO");
-      const c = pool[Math.floor(Math.random() * pool.length)];
-      if (c) {
-        const d = st.devices.find((x) => x.id === c.device_id);
-        if (c.status === "TRANSMITINDO") {
-          c.status = "SEM_VIDEO"; c.status_since = now; c.fps = 0;
-          changes.push(demoEvent(st, d, c, "CANAL_SEM_VIDEO", "Fluxo RTSP abriu, mas nenhum quadro foi recebido em " + st.settings.rtsp_timeout_s + " s.", { open: true }));
-        } else {
-          const closed = closeOpen(st, (x) => x.channel_id === c.id && x.type === "CANAL_SEM_VIDEO");
-          c.status = "TRANSMITINDO"; c.status_since = now; c.last_frame = now; c.fps = 15;
-          changes.push(demoEvent(st, d, c, "CANAL_VOLTOU", "Canal voltou a transmitir" + (closed ? " após " + fmtDur(closed.duration_s) : "") + "."));
-        }
+    return out;
+  }
+  const REAL_MAP = { ONLINE: "ONLINE", OFFLINE: "OFFLINE", REDE_INTERNA: "NAO_VERIFICADO" };
+  let realBusy = null, realInfo = { ok: null, at: null, storage: null, error: "" };
+  async function realCheck() {
+    if (realBusy) return realBusy;
+    realBusy = (async () => {
+      const st = demoState();
+      const alvos = realTargets(st);
+      const sent = lsGet(LS_ALVOS, {});
+      const now = Object.fromEntries(alvos.map((a) => [a.chave, JSON.stringify([a.host, a.porta, a.nome])]));
+      const novos = alvos.filter((a) => sent[a.chave] !== now[a.chave]);
+      const remover = Object.keys(sent).filter((k) => !now[k]);
+      let r;
+      try {
+        const res = await fetch("/api/dvr-status", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ acao: "verificar", alvos: novos, remover }) });
+        if (res.status === 401 && res.headers.get("X-Painel-Login")) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash); return []; }
+        if (!res.ok) throw new Error("O teste real respondeu " + res.status + ".");
+        r = await res.json();
+      } catch (e) {
+        realInfo = { ok: false, at: nowIso(), storage: null, error: e.message || "Sem resposta do teste real (painel aberto fora da Vercel?)." };
+        return [];
       }
-    }
-    st.events = st.events.slice(0, 2000);
-    demoSave();
-    return changes.filter(Boolean);
+      realInfo = { ok: true, at: r.verificado_em || nowIso(), storage: !!(r.configured || {}).storage, error: "" };
+      if (r.configured && r.configured.storage) lsSet(LS_ALVOS, now); // só lembra o que o servidor guardou
+      const stt = r.status || {};
+      // Endereço cadastrado em outro navegador: adota pelo nº de série.
+      Object.values(r.alvos || {}).forEach((a) => {
+        if (!a.serial) return;
+        const d = st.devices.find((x) => x.serial === a.serial && !x.host);
+        if (d && !remover.includes(a.chave)) { d.host = a.host; d.port = a.porta; d.mode = "IP direto / DDNS"; }
+      });
+      const changes = [];
+      st.devices.forEach((d) => {
+        const x = d.host && stt[devKey(d)];
+        if (!x) { if (!d.host) d.real = null; return; }
+        d.real = { estado: x.estado, detalhe: x.detalhe, checked_at: x.checked_at, since: x.since };
+        d.last_check = x.checked_at;
+        if (x.last_ok) d.last_seen = x.last_ok;
+        const status = REAL_MAP[x.estado] || "NAO_VERIFICADO";
+        if (status !== d.status) changes.push(setDevStatus(st, d, status, x.detalhe, true));
+        if (x.since) d.status_since = x.since;
+        d.latency_ms = x.ok ? x.latency_ms : null;
+      });
+      st.stores.forEach((s) => {
+        const x = stt[storeKey(s)];
+        s.acesso_externo = x && s.ip_acesso ? { estado: x.estado, detalhe: x.detalhe, checked_at: x.checked_at, since: x.since, last_ok: x.last_ok || null } : null;
+      });
+      st.events = st.events.slice(0, 2000);
+      demoSave();
+      return changes.filter(Boolean);
+    })();
+    try { return await realBusy; } finally { realBusy = null; }
+  }
+  async function realTest(host, port, extra) {
+    const h = splitHost(host, port);
+    const res = await fetch("/api/dvr-status", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ acao: "testar", alvo: { host: h.host, porta: h.porta, portas: extra } }) });
+    if (!res.ok) throw new ApiError("O teste real não respondeu (" + res.status + "). Ele só funciona no painel publicado na Vercel.", res.status);
+    return res.json();
   }
 
   // ---------- API pública usada pelas telas ----------
@@ -520,7 +553,9 @@
       if (st.stores.some((x) => x.name.trim().toLowerCase() === s.name.trim().toLowerCase() && x.id !== s.id)) throw new ApiError("Já existe uma loja com esse nome.", 409);
       if (s.id) Object.assign(st.stores.find((x) => x.id === s.id), s);
       else { s.id = ++st.seq; st.stores.push(s); }
-      demoSave(); return s;
+      demoSave();
+      await realCheck();
+      return s;
     },
     async deleteStore(id) {
       if (conn().mode === "api") return http("DELETE", "/api/stores/" + id);
@@ -557,7 +592,9 @@
         if (!chs.some((c) => c.number === n)) st.channels.push({ id: ++st.seq, device_id: dev.id, number: n, name: "Canal " + n, status: "NAO_VERIFICADO", resolution: "", fps: null, last_check: null, last_frame: null, status_since: nowIso() });
       }
       if (opts.removeExtraChannels) st.channels = st.channels.filter((c) => c.device_id !== dev.id || c.number <= dev.channels);
-      demoSave(); return dev;
+      demoSave();
+      await realCheck(); // endereço novo ou alterado: testa na hora
+      return dev;
     },
     async deleteDevice(id) {
       if (conn().mode === "api") return http("DELETE", "/api/devices/" + id);
@@ -570,35 +607,23 @@
       if (conn().mode === "api") return http("POST", "/api/devices/" + id + "/test");
       const st = demoState();
       const d = st.devices.find((x) => x.id === id);
-      await sleep(900);
-      const steps = [{ ok: null, text: "SIMULAÇÃO: o painel está em modo demonstração e não conectou no DVR. Para um teste real, ligue o painel à API do monitor em Configurações." }];
       if (!d.host) {
-        steps.push({ ok: false, text: "Sem IP/hostname. Conexão " + (d.p2p_mode || d.mode || "P2P") + " não tem rota direta para o servidor." });
-        steps.push({ ok: null, text: "Cadastre o IP da VPN/Tailscale/MikroTik para monitorar este DVR." });
-        return { ok: false, status: d.status, steps, simulated: true };
+        return { ok: false, status: d.status, steps: [
+          { ok: false, text: "Este DVR não tem endereço cadastrado, então o painel não consegue testar." },
+          { ok: null, text: "Em Editar DVR, preencha o IP público ou o DDNS (ex.: loja.ddns-intelbras.com.br) e a porta do DVR (normalmente 37777). A porta precisa estar liberada no roteador da loja." },
+          { ok: null, text: "Status mostrado agora: " + (d.status === "NAO_VERIFICADO" ? "não verificado." : "retrato do SIM Next de 27/11/2026, não testado pelo painel.") },
+        ] };
       }
-      const down = d.status === "OFFLINE";
-      steps.push({ ok: !down, text: `TCP ${d.host}:${d.port} ` + (down ? `sem resposta (timeout ${st.settings.timeout_s} s × ${st.settings.retries})` : `respondeu em ${d.latency_ms || 32} ms`) });
-      if (!down) {
-        steps.push({ ok: true, text: `RTSP ${d.host}:${d.rtsp_port} aberto` });
-        const auth = d.status !== "ERRO_AUTENTICACAO";
-        steps.push({ ok: auth, text: auth ? "Autenticação aceita (usuário " + (d.username || "—") + ")" : "Autenticação recusada (401)" });
-      }
-      d.last_check = nowIso(); demoSave();
-      return { ok: !down && d.status !== "ERRO_AUTENTICACAO", status: d.status, steps, simulated: true };
+      const r = await realTest(d.host, d.port, [d.rtsp_port].filter(Boolean));
+      const steps = (r.passos || []).slice();
+      steps.push({ ok: null, text: "Teste feito pela Vercel (internet), sem usuário e senha: confere se o DVR está no ar. Vídeo das câmeras não é testado por aqui." });
+      await realCheck(); // grava o resultado e o histórico
+      const now = demoState().devices.find((x) => x.id === id) || d;
+      return { ok: !!r.ok, status: now.status, steps };
     },
     async discoverOnvif(id) {
       if (conn().mode === "api") return http("POST", "/api/devices/" + id + "/onvif/discover");
-      const st = demoState();
-      const d = st.devices.find((x) => x.id === id);
-      await sleep(1300);
-      if (!d.host) return { supported: false, reason: "DVR sem IP acessível. Em P2P/Relay o servidor não alcança o ONVIF; é preciso VPN ou integração do fabricante." };
-      if (d.status === "OFFLINE") return { supported: false, reason: "DVR offline: o serviço ONVIF não respondeu." };
-      const n = d.channels || 4;
-      const profiles = Array.from({ length: n }, (_, i) => ({ token: "MediaProfile" + String(i).padStart(3, "0"), source: "VideoSource_" + (i + 1), channel: i + 1, encoding: "H.264", resolution: i % 2 ? "1280x720" : "1920x1080", rtsp: `rtsp://${d.host}:${d.rtsp_port}/cam/realmonitor?channel=${i + 1}&subtype=0` }));
-      d.onvif = { supported: true, firmware: "4.001.0000000.3", profiles: n };
-      demoEvent(st, d, null, "ONVIF", `ONVIF: ${n} perfis de mídia encontrados.`); demoSave();
-      return { supported: true, info: { manufacturer: d.manufacturer || "Intelbras", model: d.model, firmware: "4.001.0000000.3", serial: d.serial }, profiles: profiles.map((p) => Object.assign({}, p, { rtsp: p.rtsp.replace(/\/\/[^/]+/, "//***") })) };
+      return { supported: false, reason: "A descoberta ONVIF conversa com o DVR usando usuário e senha e precisa do monitor rodando na rede da loja. Pela Vercel o painel só confere se o DVR está no ar. Cadastre os canais manualmente." };
     },
     async syncChannels(id, profiles) {
       if (conn().mode === "api") return http("POST", "/api/devices/" + id + "/channels/sync", { profiles: profiles.map((p) => p.token) });
@@ -642,21 +667,10 @@
       const st = demoState();
       const c = st.channels.find((x) => x.id === id);
       const d = st.devices.find((x) => x.id === c.device_id);
-      await sleep(1100);
-      const steps = [{ ok: null, text: "SIMULAÇÃO: modo demonstração, nenhuma conexão real com a câmera." }];
-      if (!d.host) return { ok: false, status: c.status, steps: [{ ok: false, text: "DVR sem rota direta (P2P/Relay). Não é possível abrir o RTSP." }] };
-      if (d.status === "OFFLINE") return { ok: false, status: "OFFLINE", steps: [{ ok: false, text: "DVR offline: o canal não pode ser testado." }] };
-      if (d.status === "ERRO_AUTENTICACAO") return { ok: false, status: "ERRO_AUTENTICACAO", steps: [{ ok: false, text: "RTSP recusou as credenciais (401)." }] };
-      steps.push({ ok: true, text: "ffprobe: conexão RTSP aberta (TCP)" });
-      if (c.status === "SEM_VIDEO") {
-        steps.push({ ok: false, text: `Nenhum quadro recebido em ${st.settings.rtsp_timeout_s} s (câmera sem sinal ou desconectada do DVR)` });
-      } else {
-        steps.push({ ok: true, text: `Stream H.264 ${c.resolution || "1920x1080"} @ ${c.fps || 15} fps` });
-        steps.push({ ok: true, text: "3 quadros decodificados; imagem não congelada (hash diferente)" });
-        c.status = "TRANSMITINDO"; c.last_frame = nowIso();
-      }
-      c.last_check = nowIso(); demoSave();
-      return { ok: c.status === "TRANSMITINDO", status: c.status, steps, simulated: true };
+      return { ok: false, status: c.status, steps: [
+        { ok: null, text: "O teste de vídeo de cada câmera (RTSP) precisa do monitor com FFmpeg, que não roda na Vercel." },
+        { ok: d.status === "ONLINE" ? true : d.status === "OFFLINE" ? false : null, text: d.host ? "DVR " + (d.status === "ONLINE" ? "no ar" : d.status === "OFFLINE" ? "fora do ar" : "não verificado") + " no último teste real." : "DVR sem endereço cadastrado." },
+      ] };
     },
 
     // ----- alertas, configurações, monitor -----
@@ -674,10 +688,10 @@
     },
     async runNow() {
       if (conn().mode === "api") return http("POST", "/api/monitor/run");
-      await sleep(500);
-      return { changes: demoTick() };
+      return { changes: await realCheck() };
     },
-    tick() { return conn().mode === "demo" ? demoTick() : []; },
+    async tick() { return conn().mode === "demo" ? realCheck() : []; },
+    get realInfo() { return realInfo; },
     resetDemo() { demo = seedDemo(); applyStorePatches(demo); demoSave(); lsSet(LS_ACK, {}); },
   };
   window.DB = DB;

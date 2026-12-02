@@ -200,6 +200,9 @@ export default async function middleware(request) {
   // Notificações dos DVRs: o encaminhador faz POST com o próprio token (DVR_WEBHOOK_TOKEN),
   // conferido em api/dvr-eventos.js. Não passa pelo login do painel.
   if (path === "/api/dvr-eventos" && request.method === "POST") return undefined;
+  // Verificação agendada dos DVRs (Apps Script ou Vercel Cron) vem com token próprio,
+  // conferido em api/dvr-status.js. Sem o cabeçalho, exige o login normal.
+  if (path === "/api/dvr-status" && request.headers.get("authorization")) return undefined;
 
   if (list.size === 0) {
     return new Response(
@@ -254,8 +257,8 @@ export default async function middleware(request) {
     return new Response("Não autorizado.", { status: 401, headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" } });
   }
 
-  // /api/dvr-eventos é atendida pela própria Vercel (api/dvr-eventos.js), não pelo monitor.
-  if (path.startsWith("/api/") && path !== "/api/dvr-eventos") {
+  // /api/dvr-eventos e /api/dvr-status são atendidas pela própria Vercel (pasta api/), não pelo monitor.
+  if (path.startsWith("/api/") && path !== "/api/dvr-eventos" && path !== "/api/dvr-status") {
     const res = await proxyApi(request, url);
     if (res) return res;
   }

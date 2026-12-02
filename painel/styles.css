@@ -342,6 +342,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .callout.local { background: color-mix(in srgb, var(--local) 12%, var(--surface-default)); color: var(--text-strong); }
 .callout.local svg { color: var(--local); }
 .callout.bad svg { color: var(--status-error-fg); }
+.callout.ok { background: var(--status-success-bg); color: var(--text-strong); }
+.callout.ok svg { color: var(--status-success-fg); }
 
 .log { font-family: var(--mono); font-size: 12.5px; background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px; max-height: 280px; overflow: auto; white-space: pre-wrap; line-height: 1.65; color: var(--text-default); overflow-wrap: anywhere; }
 .log .ok { color: var(--status-success-fg); } .log .bad { color: var(--status-error-fg); } .log .warn { color: var(--status-warning-fg); } .log .dim { color: var(--text-subtle); }
