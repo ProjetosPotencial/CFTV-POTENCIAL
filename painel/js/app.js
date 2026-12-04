@@ -1223,7 +1223,7 @@
   // ================================================================ APRESENTAÇÕES
   // PDFs gerados a cada levantamento, em painel/apresentacoes/ (mais recente primeiro).
   const APRESENTACOES = [
-    { file: "status-cameras-por-loja-2026-12-04.pdf", cover: "capa-2026-12-04.png", date: "04/12/2026", title: "Status das câmeras por loja", desc: "Gerenciador de DVRs + levantamento da equipe: lojas online, só local e externo e local. Sem Lavras e Pote." },
+    { file: "status-cameras-por-loja-2026-12-04.pdf", cover: "capa-2026-12-04.png", slides: "https://claude.ai/artifact/7rVQzAT5pzRbwZ9Vw6m9jq", date: "04/12/2026", title: "Status das câmeras por loja", desc: "Gerenciador de DVRs + levantamento da equipe: lojas online, só local e externo e local. Sem Lavras e Pote." },
     { file: "status-cameras-por-loja-2026-11-30.pdf", date: "30/11/2026", title: "Status das câmeras por loja", desc: "Retrato do SIM Next de 27/11 + 48 lojas ativas que precisam de câmeras." },
     { file: "status-cameras-por-loja-2026-11-27.pdf", date: "27/11/2026", title: "Status das câmeras por loja", desc: "Primeiro retrato do SIM Next." },
   ];
@@ -1232,7 +1232,7 @@
     const link = (a) => "apresentacoes/" + encodeURIComponent(a.file);
     const html = `
       <div class="card"><div class="card-h"><div><h3>${esc(atual.title)} · ${esc(atual.date)}</h3><div class="sub">${esc(atual.desc)}</div></div><span class="spacer"></span>
-        <a class="btn primary" href="${link(atual)}" target="_blank" rel="noopener">${ic("download")} Abrir PDF</a></div>
+        ${atual.slides ? `<a class="btn" href="${esc(atual.slides)}" target="_blank" rel="noopener">${ic("relatorio")} Abrir slides</a>` : ""}<a class="btn primary" href="${link(atual)}" target="_blank" rel="noopener">${ic("download")} Abrir PDF</a></div>
         <div class="card-b">${atual.cover ? `<a href="${link(atual)}" target="_blank" rel="noopener" title="Abrir a apresentação"><img src="apresentacoes/${esc(atual.cover)}" alt="Capa e resumo da apresentação" style="width:100%;height:auto;display:block;border-radius:12px"></a>` : ""}</div></div>
       <div class="card"><div class="card-h"><h3>Anteriores</h3></div><div class="card-b flush"><table><tbody>
         ${antigas.map((a) => `<tr><td><div class="row-title">${esc(a.title)} · ${esc(a.date)}</div><div class="row-sub">${esc(a.desc)}</div></td><td class="num"><a class="btn sm" href="${link(a)}" target="_blank" rel="noopener">${ic("download")} PDF</a></td></tr>`).join("")}
