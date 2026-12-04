@@ -56,6 +56,8 @@
   --info: #0EA5E9;
   --install: #4F46E5;
   --local: #C026D3;
+  --extern: #0284C7;
+  --intext: #0D9488;
 
   color-scheme: light;
 }
@@ -272,6 +274,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .s-idle { background: var(--surface-muted); color: var(--text-subtle); --dot: var(--idle); }
 .s-info { background: var(--status-info-bg); color: var(--status-info-fg); --dot: var(--info); }
 .s-local { background: color-mix(in srgb, var(--local) 16%, var(--surface-default)); color: var(--text-strong); --dot: var(--local); }
+.s-extern { background: color-mix(in srgb, var(--extern) 16%, var(--surface-default)); color: var(--text-strong); --dot: var(--extern); }
+.s-intext { background: color-mix(in srgb, var(--intext) 16%, var(--surface-default)); color: var(--text-strong); --dot: var(--intext); }
 .s-install { background: color-mix(in srgb, var(--install) 18%, var(--surface-default)); color: var(--text-strong); --dot: var(--install); }
 .pulse::before { animation: pulse 1.6s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }

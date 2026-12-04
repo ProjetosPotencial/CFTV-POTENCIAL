@@ -81,7 +81,17 @@
     SEM_DVR: { label: "Sem DVR", cls: "s-idle", color: "var(--idle)" },
     SEM_CAMERAS: { label: "Sem câmeras", cls: "s-install", color: "var(--install)" },
     SO_LOCAL: { label: "Só local", full: "Só local (sem acesso externo)", cls: "s-local", color: "var(--local)" },
+    ACESSO_EXTERNO: { label: "Acesso externo", full: "Acesso externo (pela internet)", cls: "s-extern", color: "var(--extern)" },
+    INTERNO_EXTERNO: { label: "Interno e externo", full: "Acesso interno e externo", cls: "s-intext", color: "var(--intext)" },
   };
+  // levantamento de funcionamento por loja (marcação manual): tem prioridade sobre o status do DVR
+  const ACESSO_HEALTH = { LOCAL: "SO_LOCAL", EXTERNO: "ACESSO_EXTERNO", INTERNO_EXTERNO: "INTERNO_EXTERNO" };
+  const ACESSO_TEXTO = {
+    LOCAL: "funciona local · sem acesso externo",
+    EXTERNO: "funciona · acesso externo pela internet",
+    INTERNO_EXTERNO: "funciona · acesso interno e externo",
+  };
+  const acessoOf = (st) => (st && (st.acesso || (st.acesso_local ? "LOCAL" : ""))) || "";
   const hLabel = (v) => v.full || v.label;
   const healthBadge = (h) => `<span class="badge ${HEALTH[h].cls}">${HEALTH[h].label}</span>`;
   const evLabel = (t) => (DB.EVENT_TYPES[t] || { label: t }).label;
@@ -108,7 +118,8 @@
   function storeHealth(sid) {
     const devs = idx.devByStore[sid] || [];
     // marcação manual: câmeras funcionam na loja, mas o DVR não tem acesso externo (IP) para o painel checar
-    if ((idx.store[sid] || {}).acesso_local) return "SO_LOCAL";
+    const ac = acessoOf(idx.store[sid]);
+    if (ACESSO_HEALTH[ac]) return ACESSO_HEALTH[ac];
     if (!devs.length) return (idx.store[sid] || {}).sem_cameras ? "SEM_CAMERAS" : "SEM_DVR";
     if (devs.some((d) => d.status === "OFFLINE" || d.status === "ERRO_AUTENTICACAO")) return "CRITICO";
     if (devs.some((d) => d.status === "INSTAVEL") || chOfStore(sid).some((c) => c.status === "SEM_VIDEO")) return "ATENCAO";
@@ -137,7 +148,7 @@
   const PAGES = [
     ["dashboard", "Dashboard", "dashboard"], ["lojas", "Lojas", "loja"], ["dvrs", "DVRs", "dvr"], ["canais", "Canais", "canal"],
     ["monitoramento", "Monitoramento", "monitor"], ["alertas", "Alertas", "alerta"], ["notificacoes", "Notificações DVR", "sino"], ["historico", "Histórico", "historico"],
-    ["relatorios", "Relatórios", "relatorio"], ["configuracoes", "Configurações", "config"],
+    ["relatorios", "Relatórios", "relatorio"], ["apresentacoes", "Apresentações", "relatorio"], ["configuracoes", "Configurações", "config"],
   ];
   function updateChrome() {
     const route = parseHash().page;
@@ -367,6 +378,8 @@
       kpi("Sem vídeo", chNo, "DVR responde, câmera não", "var(--orange)", "#/canais?status=SEM_VIDEO"),
       kpi("Precisam de câmeras", stores.filter((s) => storeHealth(s.id) === "SEM_CAMERAS").length, "lojas ativas sem câmeras instaladas", "var(--install)", "#/lojas?situacao=SEM_CAMERAS"),
       kpi("Só acesso local", stores.filter((s) => storeHealth(s.id) === "SO_LOCAL").length, "câmeras funcionam, sem acesso externo", "var(--local)", "#/lojas?situacao=SO_LOCAL"),
+      kpi("Acesso externo", stores.filter((s) => storeHealth(s.id) === "ACESSO_EXTERNO").length, "funcionam com acesso pela internet", "var(--extern)", "#/lojas?situacao=ACESSO_EXTERNO"),
+      kpi("Interno e externo", stores.filter((s) => storeHealth(s.id) === "INTERNO_EXTERNO").length, "funcionam na loja e de fora", "var(--intext)", "#/lojas?situacao=INTERNO_EXTERNO"),
       kpi("Alertas ativos", alerts.filter((a) => !a.ack).length, `${alerts.filter((a) => a.severity === "critico").length} críticos`, "var(--bad)", "#/alertas"),
     ].join("");
 
@@ -396,14 +409,14 @@
     const dayChart = dayBars(dayList, [{ k: "crit", label: "DVR", color: "var(--bad)" }, { k: "warn", label: "Canal", color: "var(--orange)" }]);
 
     // visão por loja
-    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, SO_LOCAL: 3, OK: 4, SEM_DVR: 5, SEM_CAMERAS: 6 };
+    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, SO_LOCAL: 3, ACESSO_EXTERNO: 3, INTERNO_EXTERNO: 3, OK: 4, SEM_DVR: 5, SEM_CAMERAS: 6 };
     const tiles = stores.slice().sort((a, b) => order[storeHealth(a.id)] - order[storeHealth(b.id)] || a.name.localeCompare(b.name)).map((s) => {
       const h = storeHealth(s.id);
       const cs = chOfStore(s.id);
       const dv = idx.devByStore[s.id] || [];
       return `<div class="tile" style="--c:${HEALTH[h].color}" data-store="${s.id}">
         <div style="display:flex;justify-content:space-between;gap:6px;align-items:center"><span class="t-name" title="${esc(s.name)}">${esc(s.name)}</span>${healthBadge(h)}</div>
-        <div class="dots">${cs.length ? cs.map((c) => `<span class="dot" data-ch="${c.id}" title="Canal ${c.number} · ${esc(c.name)}: ${DB.CH_STATUS[c.status].label}" style="background:${DB.CH_STATUS[c.status].color}"></span>`).join("") : `<span class="faint" style="font-size:11.5px">${h === "SEM_CAMERAS" ? esc((s.city ? s.city + " · " : "") + "instalar câmeras") : h === "SO_LOCAL" ? "funciona local · sem acesso externo" : "Canais a confirmar"}</span>`}</div>
+        <div class="dots">${cs.length ? cs.map((c) => `<span class="dot" data-ch="${c.id}" title="Canal ${c.number} · ${esc(c.name)}: ${DB.CH_STATUS[c.status].label}" style="background:${DB.CH_STATUS[c.status].color}"></span>`).join("") : `<span class="faint" style="font-size:11.5px">${h === "SEM_CAMERAS" ? esc((s.city ? s.city + " · " : "") + "instalar câmeras") : ACESSO_TEXTO[acessoOf(s)] || "Canais a confirmar"}</span>`}</div>
         <div class="t-meta"><span>${dv.map((d) => esc(connOf(d))).join(", ") || "—"}</span><span>${cs.filter((c) => c.status === "TRANSMITINDO").length}/${cs.length} câm.</span></div></div>`;
     }).join("");
 
@@ -418,6 +431,7 @@
         ${sel("dias", days, [7, 14, 30].map((d) => opt(d, `Últimos ${d} dias`, days)).join(""))}
         ${fConn || fHealth ? `<button class="btn ghost sm" data-go="#/dashboard">${ic("x")} Limpar filtros</button>` : ""}
         <span class="spacer"></span>
+        <a class="btn" href="#/apresentacoes">${ic("relatorio")} Apresentação 04/12</a>
         <button class="btn" data-act="runNow">${ic("refresh")} Verificar agora</button>
       </div>
       <div class="grid kpis">${kpis}</div>
@@ -462,7 +476,7 @@
           const cs = chOfStore(s.id);
           const on = cs.filter((c) => c.status === "TRANSMITINDO").length;
           const last = dv.map((d) => d.last_seen).filter(Boolean).sort().pop();
-          return `<tr class="clickable" data-store="${s.id}"><td><div class="row-title">${esc(s.name)}</div><div class="row-sub">${[s.code && "Cód. " + s.code, s.city, s.acesso_local && (s.ip_acesso ? "Acesso: " + s.ip_acesso : "sem IP de acesso")].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</div></td>
+          return `<tr class="clickable" data-store="${s.id}"><td><div class="row-title">${esc(s.name)}</div><div class="row-sub">${[s.code && "Cód. " + s.code, s.city, acessoOf(s) === "LOCAL" ? (s.ip_acesso ? "Acesso: " + s.ip_acesso : "sem IP de acesso") : s.ip_acesso && "Acesso: " + s.ip_acesso].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</div></td>
             <td class="num">${dv.length}</td>
             <td><div style="display:flex;align-items:center;gap:8px"><div class="mini-bar">${miniBar(cs)}</div><span class="muted" style="font-size:12px">${on}/${cs.length}</span></div></td>
             <td>${healthBadge(storeHealth(s.id))}</td><td class="hide-sm muted">${last ? fmtAgo(last) : "—"}</td>
@@ -477,13 +491,13 @@
 
   function storeForm(s) {
     s = s || { name: "", code: "", city: "", notes: "" };
-    const manual = s.acesso_local ? "SO_LOCAL" : s.sem_cameras ? "SEM_CAMERAS" : "";
+    const manual = ACESSO_HEALTH[acessoOf(s)] || (s.sem_cameras ? "SEM_CAMERAS" : "");
     const m = openModal(`${modalHead(s.id ? "Editar loja" : "Nova loja")}<form id="fStore"><div class="modal-b"><div class="form">
       <div class="field full"><label>Nome da unidade *</label><input class="input" name="name" required maxlength="80" value="${esc(s.name)}"></div>
       <div class="field"><label>Código</label><input class="input" name="code" maxlength="20" value="${esc(s.code)}"></div>
       <div class="field"><label>Cidade / UF</label><input class="input" name="city" maxlength="60" value="${esc(s.city)}"></div>
       <div class="field full"><label>Situação marcada manualmente</label><select class="select" name="manual">
-        ${opt("", "Automática (pelo status do DVR)", manual)}${opt("SO_LOCAL", "Só local: câmeras funcionam na loja, sem acesso externo", manual)}${opt("SEM_CAMERAS", "Sem câmeras: precisa instalar", manual)}</select>
+        ${opt("", "Automática (pelo status do DVR)", manual)}${opt("SO_LOCAL", "Só local: câmeras funcionam na loja, sem acesso externo", manual)}${opt("ACESSO_EXTERNO", "Acesso externo: câmeras funcionam com acesso pela internet", manual)}${opt("INTERNO_EXTERNO", "Interno e externo: câmeras funcionam na loja e de fora", manual)}${opt("SEM_CAMERAS", "Sem câmeras: precisa instalar", manual)}</select>
         <span class="hint">Use “Só local” quando as câmeras gravam e aparecem no monitor da loja, mas o DVR (outra marca/modelo) não tem acesso de fora. Volte para “Automática” quando o acesso pelo IP funcionar.</span></div>
       <div class="field"><label>IP / endereço para acesso externo</label><input class="input" name="ip_acesso" maxlength="120" placeholder="ex.: 177.10.20.30:37777 ou loja.ddns.net" value="${esc(s.ip_acesso || "")}"></div>
       <div class="field"><label>Marca / modelo do DVR</label><input class="input" name="dvr_info" maxlength="80" placeholder="ex.: Hikvision DS-7104" value="${esc(s.dvr_info || "")}"></div>
@@ -493,6 +507,7 @@
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       f.name = f.name.trim();
+      f.acesso = ({ SO_LOCAL: "LOCAL", ACESSO_EXTERNO: "EXTERNO", INTERNO_EXTERNO: "INTERNO_EXTERNO" })[f.manual] || "";
       f.acesso_local = f.manual === "SO_LOCAL"; f.sem_cameras = f.manual === "SEM_CAMERAS"; delete f.manual;
       f.ip_acesso = (f.ip_acesso || "").trim(); f.dvr_info = (f.dvr_info || "").trim();
       if (f.name.length < 2) return toast("Informe o nome da loja.", "bad");
@@ -509,7 +524,8 @@
     const m = openModal(`${modalHead(esc(s.name), [s.code && "Cód. " + s.code, s.city].filter(Boolean).map(esc).join(" · ") || "Loja")}
       <div class="modal-b" style="display:flex;flex-direction:column;gap:16px">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${healthBadge(storeHealth(id))}<span class="tag">Disponibilidade DVR 30 d: ${pct(av.devAvail)}</span><span class="tag">Canais 30 d: ${pct(av.chAvail)}</span><span class="tag">${av.incidents} incidentes</span></div>
-        ${s.acesso_local ? `<div class="callout local">${ic("info")}<div><b>Câmeras funcionam na loja, mas sem acesso externo.</b> ${s.dvr_info ? "DVR " + esc(s.dvr_info) + ". " : ""}${s.ip_acesso ? `IP de acesso cadastrado: <span class="mono">${esc(s.ip_acesso)}</span>. Assim que o painel conseguir falar com esse endereço, volte a situação para “Automática”.` : "Para o painel monitorar, o DVR precisa de um IP de acesso (IP fixo ou DDNS com a porta liberada no roteador, ou VPN). Cadastre o IP em “Editar loja” quando houver."}</div></div>` : ""}
+        ${["EXTERNO", "INTERNO_EXTERNO"].includes(acessoOf(s)) ? `<div class="callout local">${ic("info")}<div><b>${acessoOf(s) === "EXTERNO" ? "Câmeras funcionando, com acesso externo pela internet." : "Câmeras funcionando, com acesso interno (na loja) e externo."}</b> Informado no levantamento de 04/12/2026. ${(idx.devByStore[id] || []).some((d) => d.status === "OFFLINE") ? "No gerenciador de DVRs o equipamento ainda aparece offline: o painel não consegue checar este DVR até o cadastro/acesso ser acertado." : ""}</div></div>` : ""}
+        ${acessoOf(s) === "LOCAL" ? `<div class="callout local">${ic("info")}<div><b>Câmeras funcionam na loja, mas sem acesso externo.</b> ${s.dvr_info ? "DVR " + esc(s.dvr_info) + ". " : ""}${s.ip_acesso ? `IP de acesso cadastrado: <span class="mono">${esc(s.ip_acesso)}</span>. Assim que o painel conseguir falar com esse endereço, volte a situação para “Automática”.` : "Para o painel monitorar, o DVR precisa de um IP de acesso (IP fixo ou DDNS com a porta liberada no roteador, ou VPN). Cadastre o IP em “Editar loja” quando houver."}</div></div>` : ""}
         ${s.notes ? `<div class="callout info">${ic("info")}<div>${esc(s.notes)}</div></div>` : ""}
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="editStore" data-id="${id}">${ic("edit")} Editar loja</button><button class="btn sm" data-act="newDevice" data-store="${id}">${ic("plus")} Adicionar DVR</button><button class="btn sm" data-go="#/historico?loja=${id}">${ic("historico")} Histórico</button></div>
         ${dv.map((d) => `<div class="card"><div class="card-h clickable" data-dev="${d.id}"><div><h3>${esc(d.model || "DVR")} · <span class="mono">${esc(d.serial)}</span></h3><div class="sub">${d.host ? esc(d.host) + ":" + d.port : "Sem IP"} · ${esc(connOf(d))} · ${d.last_check ? "verificado " + fmtAgo(d.last_check) : "nunca verificado"}</div></div><span class="spacer"></span>${devBadge(d.status)}</div>
@@ -1204,6 +1220,26 @@
           <td class="num">${r.incidents}</td><td class="num hide-sm">${r.downMs ? DB.fmtDur(Math.round(r.downMs / 1000)) : "—"}</td><td class="num hide-sm">${r.mttr ? DB.fmtDur(Math.round(r.mttr)) : "—"}</td><td class="num hide-sm">${r.longest ? DB.fmtDur(Math.round(r.longest)) : "—"}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="faint" style="font-size:12px">Disponibilidade = 1 − tempo fora ÷ período. Lojas sem rota direta (P2P/Relay) aparecem como “sem monitoramento” e não entram na média.</div>`;
     return { title: "Relatórios", sub: "Disponibilidade e falhas por período", html };
+  };
+
+  // ================================================================ APRESENTAÇÕES
+  // PDFs gerados a cada levantamento, em painel/apresentacoes/ (mais recente primeiro).
+  const APRESENTACOES = [
+    { file: "status-cameras-por-loja-2026-12-04.pdf", cover: "capa-2026-12-04.png", date: "04/12/2026", title: "Status das câmeras por loja", desc: "Gerenciador de DVRs + levantamento da equipe: lojas online, só local, acesso externo e interno/externo. Sem Lavras e Pote." },
+    { file: "status-cameras-por-loja-2026-11-30.pdf", date: "30/11/2026", title: "Status das câmeras por loja", desc: "Retrato do SIM Next de 27/11 + 48 lojas ativas que precisam de câmeras." },
+    { file: "status-cameras-por-loja-2026-11-27.pdf", date: "27/11/2026", title: "Status das câmeras por loja", desc: "Primeiro retrato do SIM Next." },
+  ];
+  VIEWS.apresentacoes = function () {
+    const [atual, ...antigas] = APRESENTACOES;
+    const link = (a) => "apresentacoes/" + encodeURIComponent(a.file);
+    const html = `
+      <div class="card"><div class="card-h"><div><h3>${esc(atual.title)} · ${esc(atual.date)}</h3><div class="sub">${esc(atual.desc)}</div></div><span class="spacer"></span>
+        <a class="btn primary" href="${link(atual)}" target="_blank" rel="noopener">${ic("download")} Abrir PDF</a></div>
+        <div class="card-b">${atual.cover ? `<a href="${link(atual)}" target="_blank" rel="noopener" title="Abrir a apresentação"><img src="apresentacoes/${esc(atual.cover)}" alt="Capa e resumo da apresentação" style="width:100%;height:auto;display:block;border-radius:12px"></a>` : ""}</div></div>
+      <div class="card"><div class="card-h"><h3>Anteriores</h3></div><div class="card-b flush"><table><tbody>
+        ${antigas.map((a) => `<tr><td><div class="row-title">${esc(a.title)} · ${esc(a.date)}</div><div class="row-sub">${esc(a.desc)}</div></td><td class="num"><a class="btn sm" href="${link(a)}" target="_blank" rel="noopener">${ic("download")} PDF</a></td></tr>`).join("")}
+      </tbody></table></div></div>`;
+    return { title: "Apresentações", sub: "Status das câmeras por loja, para enviar ou apresentar", html };
   };
 
   // ================================================================ CONFIGURAÇÕES

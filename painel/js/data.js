@@ -9,7 +9,7 @@
 (function () {
   "use strict";
 
-  const LS_KEY = "pcftv-demo-v4";
+  const LS_KEY = "pcftv-demo-v5";
   const LS_CONN = "pcftv-conn";
   const LS_ACK = "pcftv-acks";
 
@@ -59,7 +59,7 @@
     ["Loja Vespasiano", "MHDX", "CQGF1400827HQ", "P2P", 5],
     ["MG 31 Ana Lucia", "DVR", "S6GC5200063QD", "P2P", 4],
     ["MG 40 Jardim Alterosa", "MHDX 3004", "IMRG1304511RD", "P2P", 4],
-    ["MG 53 Coronel Fabriciano", "Desconhecido", "PA3GA03002525", "P2P", 0],
+    ["MG 53 Coronel Fabriciano", "Desconhecido", "PA3GA03002525", "DDNS", 0, { host: "mgfabriciano.ddns.net" }],
     ["MG 64 Ubá", "MHDX", "OHJF2004998ET", "P2P", 5],
     ["MG 68 Muriaé", "MHDX", "CQGF1301068WP", "P2P", 5],
     ["MG Mateus Leme", "MHDX", "OHJF20048996P", "P2P", 5],
@@ -68,14 +68,25 @@
     ["Poços de Caldas", "MHDX", "CQGF1401370MM", "P2P", 5],
     ["Ponta Porã", "MHDX", "OHJF2006138MZ", "P2P", 5],
     ["Ponte da Amizade", "MHDX", "OHJE4201472HG", "P2P", 5],
-    ["Pote", "MHDX", "CQGF13010807F", "P2P", 5],
     ["Pouso Alegre", "MHDX", "CQGF1301075Z4", "P2P", 5],
-    ["Rio Pardo", "MHDX", "CQGF1401319RH", "P2P", 5],
+    ["Rio Pardo", "MHDX", "CQGF1401319RH", "P2P", 5, { city: "São José do Rio Pardo/SP" }],
     ["Três Corações", "HDCVI", "WALD51001198J", "P2P", 5],
-    ["Tubarão SP 58", "Desconhecido", "PA3EA02105097", "P2P", 0],
+    ["Tubarão SP 58", "Desconhecido", "PA3EA02105097", "DDNS", 0, { host: "sctubarao.ddns.net" }],
+    // DVRs que apareceram no gerenciador de DVRs em 04/12/2026 (antes sem serial no painel). [.., { code, city, host }]
+    ["Araraquara", "MHDX 1108", "VEPG43096109Y", "DDNS", 5, { host: "sppeararaquara.ddns-intelbras.com.br" }],
+    ["Bandeirantes", "DVR", "S6GD0100474EL", "P2P", 4],
+    ["Campinas Besc", "MHDX", "OHJF1104158DC", "DDNS", 5, { code: "SP 020", host: "mscidademorena.ddns-intelbras.com.br" }],
+    ["Campo Mourão", "DVR", "S6GD0100674CL", "P2P", 4],
+    ["Guarulhos", "MHDX", "OHJF1003479OT", "P2P", 5],
+    ["Horizonte CE", "Desconhecido", "PA3EA00203368", "P2P", 0, { code: "MS 051", city: "Horizonte/CE" }],
+    ["Itararé", "Desconhecido", "PA4D2014W02838", "P2P", 0, { code: "SP 274", city: "Itararé/SP" }],
+    ["Macapá", "Desconhecido", "DQVD1600556BF", "P2P", 0],
+    ["Medianeira", "MHDX", "OHJF0709606CI", "P2P", 5, { code: "SP 029", city: "Medianeira/PR" }],
+    ["Paranaguá", "DVR", "109D0501328RP", "P2P", 8, { code: "SP 031", city: "Paranaguá/PR" }],
   ];
+  // Lavras e Pote ficam fora do painel e do levantamento (pedido de 04/12/2026).
   // Lojas que aparecem no SIM Next mas ainda não têm DVR (serial) no inventário. Entram sem DVR.
-  const LOJAS_SEM_DVR = ["Almirante", "Araraquara", "Bandeirantes", "Campinas Besc", "Campo Mourão", "Horizonte CE", "Macapá"];
+  const LOJAS_SEM_DVR = ["Almirante"];
   // Lojas ATIVAS da planilha de lojas de 30/11/2026 que ainda não estão no painel: não têm câmeras e precisam de instalação.
   // [nome, código, cidade/UF, tipo]. Ficam com a situação "Precisa de câmeras" (não contam como offline).
   // Fora desta lista: as 38 lojas que já estão no painel, as DESATIVADAS, as "SubEstabelecido" e a MG 209 (a confirmar).
@@ -118,8 +129,6 @@
     ["MS 109 OP OCA CRUZEIRO SUL", "MS 109", "Cruzeiro do Sul/AC", "Orgão Público"],
     ["PR 023 OP Detran Tarumã", "PR 023", "Curitiba/PR", "Orgão Público"],
     ["SP 021 PE Lages", "SP 021", "Lages/SC", "Ponto Estratégico"],
-    ["SP 029 PE Medianeira", "SP 029", "Medianeira/PR", "Ponto Estratégico"],
-    ["SP 031 PE Paranaguá", "SP 031", "Paranaguá/PR", "Ponto Estratégico"],
     ["SP 035 PE Uberaba", "SP 035", "Curitiba/PR", "Ponto Estratégico"],
     ["SP 039 PE Castro", "SP 039", "Castro/PR", "Ponto Estratégico"],
     ["SP 040 PE Santo Antonio da Platina", "SP 040", "Santo Antônio da Platina/PR", "Ponto Estratégico"],
@@ -127,7 +136,6 @@
     ["SP 1000-280 AGCRED POTENCIAL", "SP 1000-280", "São Paulo/SP", "Negocial"],
     ["SP 221 PE Ferraz de Vasconcelos", "SP 221", "Ferraz de Vasconcelos/SP", "Ponto Estratégico"],
     ["SP 273 PT Suzano", "SP 273", "Suzano/SP", "PoupaTempo"],
-    ["SP 274 PE Itararé", "SP 274", "Itararé/SP", "Ponto Estratégico"],
   ];
   // Retrato do SIM Next em 27/11/2026 (prints da árvore de dispositivos).
   // ONLINE = ícone cinza · ALERTA = triângulo azul · ATENCAO = bolinha amarela · OFFLINE = símbolo vermelho · EXPANSAO = loja nova em implantação
@@ -137,9 +145,32 @@
     "Ibiporã": "ALERTA", "Ipatinga Horto": "OFFLINE", "Itapemirim": "ONLINE", "Juatuba BB": "ONLINE", "Loja Vespasiano": "ALERTA",
     "MG 31 Ana Lucia": "OFFLINE", "MG 40 Jardim Alterosa": "OFFLINE", "MG 53 Coronel Fabriciano": "OFFLINE", "MG 64 Ubá": "OFFLINE",
     "MG 68 Muriaé": "ONLINE", "MG Mateus Leme": "ONLINE", "Mococa": "ONLINE", "Pedro Leopoldo": "ONLINE", "Poços de Caldas": "ONLINE",
-    "Ponta Porã": "ATENCAO", "Ponte da Amizade": "ALERTA", "Pote": "ONLINE", "Pouso Alegre": "ONLINE", "Rio Pardo": "ONLINE",
+    "Ponta Porã": "ATENCAO", "Ponte da Amizade": "ALERTA", "Pouso Alegre": "ONLINE", "Rio Pardo": "ONLINE",
     "Três Corações": "ALERTA", "Almirante": "ATENCAO", "Araraquara": "ONLINE", "Bandeirantes": "ONLINE",
     "Campinas Besc": "ONLINE", "Campo Mourão": "ONLINE", "Horizonte CE": "EXPANSAO", "Macapá": "EXPANSAO",
+  };
+  // Gerenciador de DVRs em 04/12/2026 (prints com Online/Offline). Tem prioridade sobre o retrato de 27/11.
+  // Lojas que não apareceram nos prints mantêm o status de 27/11.
+  const GERENCIADOR_0412 = {
+    "Congonhas": "ONLINE", "209 Jaracaty": "ONLINE", "Gov. Valadares": "ONLINE", "Ibiporã": "ONLINE", "Juatuba BB": "ONLINE",
+    "MG Mateus Leme": "ONLINE", "MG 64 Ubá": "ONLINE", "Araraquara": "ONLINE", "Bandeirantes": "ONLINE", "Caconde": "ONLINE",
+    "Campinas Besc": "ONLINE", "Campo Belo": "ONLINE", "Campo Mourão": "ONLINE", "Guarapari": "ONLINE", "Guarulhos": "ONLINE",
+    "Guaxupé": "ONLINE", "MG 40 Jardim Alterosa": "ONLINE", "Pedro Leopoldo": "ONLINE", "Medianeira": "ONLINE", "Mococa": "ONLINE",
+    "Poços de Caldas": "ONLINE", "Ponte da Amizade": "ONLINE", "Pouso Alegre": "ONLINE", "Três Corações": "ONLINE", "Loja Vespasiano": "ONLINE",
+    "Horizonte CE": "OFFLINE", "Itararé": "OFFLINE", "Macapá": "OFFLINE", "MG 31 Ana Lucia": "OFFLINE", "Paranaguá": "OFFLINE",
+    "MG 53 Coronel Fabriciano": "OFFLINE", "Ipatinga Horto": "OFFLINE", "Rio Pardo": "OFFLINE", "Tubarão SP 58": "OFFLINE", "Ponta Porã": "OFFLINE",
+  };
+  // Levantamento de funcionamento das câmeras por loja, 04/12/2026 (informado pela equipe).
+  // LOCAL = só na própria loja · EXTERNO = acesso externo pela internet · INTERNO_EXTERNO = acesso interno e externo
+  const LEVANTAMENTO_0412 = {
+    "Horizonte CE": "LOCAL", "Itararé": "LOCAL",
+    "Macapá": "EXTERNO", "MG 31 Ana Lucia": "EXTERNO", "Paranaguá": "EXTERNO",
+    "MG 53 Coronel Fabriciano": "INTERNO_EXTERNO", "Ipatinga Horto": "INTERNO_EXTERNO", "Rio Pardo": "INTERNO_EXTERNO", "Tubarão SP 58": "INTERNO_EXTERNO",
+  };
+  const LEV_NOTA = {
+    LOCAL: "Levantamento 04/12/2026: câmeras funcionam normalmente na loja, mas sem acesso externo (sistema antigo).",
+    EXTERNO: "Levantamento 04/12/2026: câmeras com acesso externo pela internet.",
+    INTERNO_EXTERNO: "Levantamento 04/12/2026: câmeras com acesso interno (na loja) e externo.",
   };
   const SIM_NOTA = {
     ONLINE: "SIM Next 27/11/2026: online, sem aviso.",
@@ -150,8 +181,7 @@
   };
   // Ajustes de cadastro aplicados uma vez também em quem já tem dados salvos no navegador (por id).
   const STORE_PATCHES = [
-    { id: "araraquara-ddns-2026-11-30", name: "Araraquara", set: { acesso_local: true, ip_acesso: "sppeararaquara.ddns-intelbras.com.br", dvr_info: "Intelbras (DDNS Intelbras)" },
-      note: "30/11/2026: acesso externo pelo DDNS sppeararaquara.ddns-intelbras.com.br (a confirmar porta e teste pelo monitor)." },
+    { id: "araraquara-ddns-2026-12-04", name: "Araraquara", set: { acesso_local: false, ip_acesso: "sppeararaquara.ddns-intelbras.com.br", dvr_info: "Intelbras MHDX 1108 (DDNS Intelbras)" } },
   ];
   function applyStorePatches(st) {
     st.patches = st.patches || [];
@@ -188,18 +218,23 @@
     const H = 3600e3;
     const stores = [], devices = [], channels = [], events = [];
     INVENTARIO.forEach((row, i) => {
-      const [name, model, serial, mode, nch] = row;
+      const [name, model, serial, mode, nch, extra = {}] = row;
       const sid = i + 1;
       const sim = SIM_NEXT[name];
-      stores.push({ id: sid, name, code: String(sid).padStart(2, "0"), city: "", notes: SIM_NOTA[sim] || "" });
+      const ger = GERENCIADOR_0412[name];
+      const lev = LEVANTAMENTO_0412[name] || "";
+      const notes = [ger ? `Gerenciador de DVRs 04/12/2026: ${ger === "ONLINE" ? "online" : "offline"}.` : (SIM_NOTA[sim] ? SIM_NOTA[sim] + " Não apareceu nos prints de 04/12/2026." : ""), LEV_NOTA[lev] || ""].filter(Boolean).join(" ");
+      stores.push({ id: sid, name, code: extra.code || String(sid).padStart(2, "0"), city: extra.city || "", notes,
+        acesso: lev, acesso_local: lev === "LOCAL", ip_acesso: extra.host || "", dvr_info: "" });
       const unknown = nch === 0;
-      // status do retrato do SIM Next; "aviso" e "amarelo" não dizem a causa, então ficam online / não verificado
-      const status = sim === "OFFLINE" ? "OFFLINE" : unknown || sim === "ATENCAO" || sim === "EXPANSAO" ? "NAO_VERIFICADO" : "ONLINE";
+      // 04/12: status do gerenciador de DVRs (online/offline). Sem print: retrato do SIM Next de 27/11,
+      // onde "aviso" e "amarelo" não dizem a causa, então ficam online / não verificado.
+      const status = ger ? ger : sim === "OFFLINE" ? "OFFLINE" : unknown || sim === "ATENCAO" || sim === "EXPANSAO" ? "NAO_VERIFICADO" : "ONLINE";
       const lastOk = status === "OFFLINE" ? now - (2 + r() * 30) * H : now - r() * 50e3;
       const dev = {
         id: sid, store_id: sid, manufacturer: unknown ? "" : "Intelbras", model, serial,
-        host: unknown ? "" : `10.${20 + Math.floor(i / 10)}.${(i % 10) * 10 + 1}.10`,
-        port: 37777, rtsp_port: 554, onvif_port: 80, mode: unknown ? mode : "VPN", p2p_mode: mode,
+        host: extra.host || (unknown ? "" : `10.${20 + Math.floor(i / 10)}.${(i % 10) * 10 + 1}.10`),
+        port: 37777, rtsp_port: 554, onvif_port: 80, mode: extra.host ? "DDNS" : unknown ? mode : "VPN", p2p_mode: mode,
         protocol: unknown ? "A confirmar" : "ONVIF + RTSP", username: unknown ? "" : "monitor",
         has_password: !unknown, channels: nch, poll_interval: 60, status,
         status_since: new Date(status === "ONLINE" ? now - (3 + r() * 20) * 24 * H : status === "OFFLINE" ? lastOk : now - (1 + r() * 10) * H).toISOString(),
@@ -334,7 +369,7 @@
   // Normaliza o que vem da API atual para o formato usado nas telas.
   function normalizeApi(raw) {
     const stores = (raw.stores || []).map((s) => ({ id: s.id, name: s.name, code: s.code || "", city: s.city || "", notes: s.notes || "", sem_cameras: !!s.sem_cameras,
-      acesso_local: !!s.acesso_local, ip_acesso: s.ip_acesso || "", dvr_info: s.dvr_info || "" }));
+      acesso_local: !!s.acesso_local, acesso: s.acesso || (s.acesso_local ? "LOCAL" : ""), ip_acesso: s.ip_acesso || "", dvr_info: s.dvr_info || "" }));
     const byName = Object.fromEntries(stores.map((s) => [s.name, s.id]));
     const devices = (raw.devices || []).map((d) => ({
       id: d.id, store_id: d.store_id ?? byName[d.store] ?? null, manufacturer: d.manufacturer || "", model: d.model || "",
