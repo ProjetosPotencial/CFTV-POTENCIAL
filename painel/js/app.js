@@ -82,13 +82,15 @@
     SEM_CAMERAS: { label: "Sem câmeras", cls: "s-install", color: "var(--install)" },
     SO_LOCAL: { label: "Só local", full: "Só local (sem acesso externo)", cls: "s-local", color: "var(--local)" },
     INTERNO_EXTERNO: { label: "Externo e local", full: "Acesso externo e local", cls: "s-intext", color: "var(--intext)" },
+    VERIFICADA: { label: "Verificada", full: "Funcionando (verificada pela equipe)", cls: "s-ok", color: "var(--ok)" },
   };
   // levantamento de funcionamento por loja (marcação manual): tem prioridade sobre o status do DVR
-  const ACESSO_HEALTH = { LOCAL: "SO_LOCAL", EXTERNO: "INTERNO_EXTERNO", INTERNO_EXTERNO: "INTERNO_EXTERNO" };
+  const ACESSO_HEALTH = { LOCAL: "SO_LOCAL", EXTERNO: "INTERNO_EXTERNO", INTERNO_EXTERNO: "INTERNO_EXTERNO", VERIFICADA: "VERIFICADA" };
   const ACESSO_TEXTO = {
     LOCAL: "funciona local · sem acesso externo",
     EXTERNO: "funciona · acesso externo e local",
     INTERNO_EXTERNO: "funciona · acesso externo e local",
+    VERIFICADA: "funciona · verificada pela equipe",
   };
   const acessoOf = (st) => (st && (st.acesso || (st.acesso_local ? "LOCAL" : ""))) || "";
   const hLabel = (v) => v.full || v.label;
@@ -377,6 +379,7 @@
       kpi("Sem vídeo", chNo, "DVR responde, câmera não", "var(--orange)", "#/canais?status=SEM_VIDEO"),
       kpi("Precisam de câmeras", stores.filter((s) => storeHealth(s.id) === "SEM_CAMERAS").length, "lojas ativas sem câmeras instaladas", "var(--install)", "#/lojas?situacao=SEM_CAMERAS"),
       kpi("Só acesso local", stores.filter((s) => storeHealth(s.id) === "SO_LOCAL").length, "câmeras funcionam, sem acesso externo", "var(--local)", "#/lojas?situacao=SO_LOCAL"),
+      kpi("Verificadas", stores.filter((s) => storeHealth(s.id) === "VERIFICADA").length, "funcionando, conferidas pela equipe", "var(--ok)", "#/lojas?situacao=VERIFICADA"),
       kpi("Externo e local", stores.filter((s) => storeHealth(s.id) === "INTERNO_EXTERNO").length, "câmeras funcionam na loja e de fora", "var(--intext)", "#/lojas?situacao=INTERNO_EXTERNO"),
       kpi("Alertas ativos", alerts.filter((a) => !a.ack).length, `${alerts.filter((a) => a.severity === "critico").length} críticos`, "var(--bad)", "#/alertas"),
     ].join("");
@@ -407,7 +410,7 @@
     const dayChart = dayBars(dayList, [{ k: "crit", label: "DVR", color: "var(--bad)" }, { k: "warn", label: "Canal", color: "var(--orange)" }]);
 
     // visão por loja
-    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, SO_LOCAL: 3, INTERNO_EXTERNO: 3, OK: 4, SEM_DVR: 5, SEM_CAMERAS: 6 };
+    const order = { CRITICO: 0, ATENCAO: 1, NAO_VERIFICADO: 2, SO_LOCAL: 3, INTERNO_EXTERNO: 3, VERIFICADA: 4, OK: 4, SEM_DVR: 5, SEM_CAMERAS: 6 };
     const tiles = stores.slice().sort((a, b) => order[storeHealth(a.id)] - order[storeHealth(b.id)] || a.name.localeCompare(b.name)).map((s) => {
       const h = storeHealth(s.id);
       const cs = chOfStore(s.id);
@@ -495,7 +498,7 @@
       <div class="field"><label>Código</label><input class="input" name="code" maxlength="20" value="${esc(s.code)}"></div>
       <div class="field"><label>Cidade / UF</label><input class="input" name="city" maxlength="60" value="${esc(s.city)}"></div>
       <div class="field full"><label>Situação marcada manualmente</label><select class="select" name="manual">
-        ${opt("", "Automática (pelo status do DVR)", manual)}${opt("SO_LOCAL", "Só local: câmeras funcionam na loja, sem acesso externo", manual)}${opt("INTERNO_EXTERNO", "Externo e local: câmeras funcionam na loja e de fora", manual)}${opt("SEM_CAMERAS", "Sem câmeras: precisa instalar", manual)}</select>
+        ${opt("", "Automática (pelo status do DVR)", manual)}${opt("SO_LOCAL", "Só local: câmeras funcionam na loja, sem acesso externo", manual)}${opt("INTERNO_EXTERNO", "Externo e local: câmeras funcionam na loja e de fora", manual)}${opt("VERIFICADA", "Verificada: câmeras funcionando, conferidas pela equipe", manual)}${opt("SEM_CAMERAS", "Sem câmeras: precisa instalar", manual)}</select>
         <span class="hint">Use “Só local” quando as câmeras gravam e aparecem no monitor da loja, mas o DVR (outra marca/modelo) não tem acesso de fora. Volte para “Automática” quando o acesso pelo IP funcionar.</span></div>
       <div class="field"><label>IP / endereço para acesso externo</label><input class="input" name="ip_acesso" maxlength="120" placeholder="ex.: 177.10.20.30:37777 ou loja.ddns.net" value="${esc(s.ip_acesso || "")}"></div>
       <div class="field"><label>Marca / modelo do DVR</label><input class="input" name="dvr_info" maxlength="80" placeholder="ex.: Hikvision DS-7104" value="${esc(s.dvr_info || "")}"></div>
@@ -505,7 +508,7 @@
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       f.name = f.name.trim();
-      f.acesso = ({ SO_LOCAL: "LOCAL", INTERNO_EXTERNO: "INTERNO_EXTERNO" })[f.manual] || "";
+      f.acesso = ({ SO_LOCAL: "LOCAL", INTERNO_EXTERNO: "INTERNO_EXTERNO", VERIFICADA: "VERIFICADA" })[f.manual] || "";
       f.acesso_local = f.manual === "SO_LOCAL"; f.sem_cameras = f.manual === "SEM_CAMERAS"; delete f.manual;
       f.ip_acesso = (f.ip_acesso || "").trim(); f.dvr_info = (f.dvr_info || "").trim();
       if (f.name.length < 2) return toast("Informe o nome da loja.", "bad");
@@ -1223,7 +1226,7 @@
   // ================================================================ APRESENTAÇÕES
   // PDFs gerados a cada levantamento, em painel/apresentacoes/ (mais recente primeiro).
   const APRESENTACOES = [
-    { file: "status-cameras-por-loja-2026-12-04.pdf", cover: "capa-2026-12-04.png", slides: "https://claude.ai/artifact/7rVQzAT5pzRbwZ9Vw6m9jq", date: "04/12/2026", title: "Status das câmeras por loja", desc: "Gerenciador de DVRs + levantamento da equipe: lojas online, só local e externo e local. Sem Lavras e Pote." },
+    { file: "status-cameras-por-loja-2026-12-04.pdf", cover: "capa-2026-12-04.png", slides: "https://claude.ai/artifact/7rVQzAT5pzRbwZ9Vw6m9jq", date: "04/12/2026", title: "Status das câmeras por loja", desc: "Gerenciador de DVRs + levantamento da equipe: 41 de 46 lojas com câmeras funcionando, 33 sem câmeras. Sem Lavras e Pote." },
     { file: "status-cameras-por-loja-2026-11-30.pdf", date: "30/11/2026", title: "Status das câmeras por loja", desc: "Retrato do SIM Next de 27/11 + 48 lojas ativas que precisam de câmeras." },
     { file: "status-cameras-por-loja-2026-11-27.pdf", date: "27/11/2026", title: "Status das câmeras por loja", desc: "Primeiro retrato do SIM Next." },
   ];

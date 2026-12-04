@@ -9,7 +9,7 @@
 (function () {
   "use strict";
 
-  const LS_KEY = "pcftv-demo-v6";
+  const LS_KEY = "pcftv-demo-v7";
   const LS_CONN = "pcftv-conn";
   const LS_ACK = "pcftv-acks";
 
@@ -92,6 +92,8 @@
     ["MG 055 PE Canaã Ipatinga", "MG 055", "Ipatinga/MG", "Ponto Estratégico"],
     ["MG 196 OP Nsa Sra do Livramento", "MG 196", "Nossa Senhora do Livramento/MT", "Orgão Público"],
     ["MG 22-Aqui Mais Cambio", "MG 22", "Belo Horizonte/MG", "Ponto Estratégico"],
+    ["MS 052 PE Capanema", "MS 052", "Capanema/PA", "Ponto Estratégico"],
+    ["PR 023 OP Detran Tarumã", "PR 023", "Curitiba/PR", "Orgão Público"],
   ];
   // Fora do painel (04/12/2026, "não temos estas lojas"): Camapuã, Ananindeua, Lages, Uberaba, Castro, Cambé e Suzano.
   // Lojas ATIVAS da planilha de lojas de 30/11/2026 que ainda não estão no painel: não têm câmeras e precisam de instalação.
@@ -118,7 +120,6 @@
     ["MG 217 PE RAPOSA", "MG 217", "Raposa/MA", "Ponto Estratégico"],
     ["MS 027 OP PREFEITURA DE CORUMBÁ", "MS 027", "Corumbá/MS", "Orgão Público"],
     ["MS 046 PE ASA BRANCA", "MS 046", "Boa Vista/RR", "Ponto Estratégico"],
-    ["MS 052 PE Capanema", "MS 052", "Capanema/PA", "Ponto Estratégico"],
     ["MS 053 PE ABAETETUBA", "MS 053", "Abaetetuba/PA", "Ponto Estratégico"],
     ["MS 055 PE Tucuruí", "MS 055", "Tucuruí/PA", "Ponto Estratégico"],
     ["MS 061 PE Santa Inês", "MS 061", "Santa Inês/MA", "Ponto Estratégico"],
@@ -129,7 +130,6 @@
     ["MS 107 OP CTR CID. STACRUZ", "MS 107", "Santa Cruz/RN", "Orgão Público"],
     ["MS 108 OP ATENDE FACIL ARACATUBA", "MS 108", "Araçatuba/SP", "Orgão Público"],
     ["MS 109 OP OCA CRUZEIRO SUL", "MS 109", "Cruzeiro do Sul/AC", "Orgão Público"],
-    ["PR 023 OP Detran Tarumã", "PR 023", "Curitiba/PR", "Orgão Público"],
     ["SP 040 PE Santo Antonio da Platina", "SP 040", "Santo Antônio da Platina/PR", "Ponto Estratégico"],
     ["SP 1000-280 AGCRED POTENCIAL", "SP 1000-280", "São Paulo/SP", "Negocial"],
     ["SP 221 PE Ferraz de Vasconcelos", "SP 221", "Ferraz de Vasconcelos/SP", "Ponto Estratégico"],
@@ -162,11 +162,16 @@
   const LEVANTAMENTO_0412 = {
     "Horizonte CE": "LOCAL", "Itararé": "LOCAL",
     "Macapá": "INTERNO_EXTERNO", "MG 31 Ana Lucia": "INTERNO_EXTERNO", "Paranaguá": "INTERNO_EXTERNO",
+    // verificadas pela equipe em 04/12/2026 (funcionando), mesmo fora dos prints do gerenciador
+    "Barão de Cocais": "VERIFICADA", "Itapemirim": "VERIFICADA", "MG 68 Muriaé": "VERIFICADA",
+    "MG 196 OP Nsa Sra do Livramento": "VERIFICADA", "MG 22-Aqui Mais Cambio": "VERIFICADA",
+    "MS 052 PE Capanema": "VERIFICADA", "PR 023 OP Detran Tarumã": "VERIFICADA",
     "MG 53 Coronel Fabriciano": "INTERNO_EXTERNO", "Ipatinga Horto": "INTERNO_EXTERNO", "Rio Pardo": "INTERNO_EXTERNO", "Tubarão SP 58": "INTERNO_EXTERNO",
   };
   const LEV_NOTA = {
     LOCAL: "Levantamento 04/12/2026: câmeras funcionam normalmente na loja, mas sem acesso externo (sistema antigo).",
     INTERNO_EXTERNO: "Levantamento 04/12/2026: câmeras com acesso externo e local (na loja).",
+    VERIFICADA: "Verificada pela equipe em 04/12/2026: câmeras funcionando.",
   };
   const SIM_NOTA = {
     ONLINE: "SIM Next 27/11/2026: online, sem aviso.",
@@ -263,7 +268,8 @@
     });
     LOJAS_COM_CAMERAS_SEM_DVR.forEach(([name, code, city, tipo]) => {
       const sid = stores.length + 1;
-      stores.push({ id: sid, name, code, city, notes: `Loja ativa (${tipo}) com câmeras, confirmado em 04/12/2026. DVR ainda não cadastrado no gerenciador nem no painel.` });
+      const lev = LEVANTAMENTO_0412[name] || "";
+      stores.push({ id: sid, name, code, city, acesso: lev, notes: [`Loja ativa (${tipo}) com câmeras, confirmado em 04/12/2026. DVR ainda não cadastrado no gerenciador nem no painel.`, LEV_NOTA[lev] || ""].filter(Boolean).join(" ") });
     });
     LOJAS_SEM_CAMERAS.forEach(([name, code, city, tipo]) => {
       const sid = stores.length + 1;
