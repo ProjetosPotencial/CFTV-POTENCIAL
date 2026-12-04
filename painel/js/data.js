@@ -161,16 +161,15 @@
     "MG 53 Coronel Fabriciano": "OFFLINE", "Ipatinga Horto": "OFFLINE", "Rio Pardo": "OFFLINE", "Tubarão SP 58": "OFFLINE", "Ponta Porã": "OFFLINE",
   };
   // Levantamento de funcionamento das câmeras por loja, 04/12/2026 (informado pela equipe).
-  // LOCAL = só na própria loja · EXTERNO = acesso externo pela internet · INTERNO_EXTERNO = acesso interno e externo
+  // LOCAL = só na própria loja (internet da loja) · INTERNO_EXTERNO = acesso externo e local (correção de 04/12: um grupo só)
   const LEVANTAMENTO_0412 = {
     "Horizonte CE": "LOCAL", "Itararé": "LOCAL",
-    "Macapá": "EXTERNO", "MG 31 Ana Lucia": "EXTERNO", "Paranaguá": "EXTERNO",
+    "Macapá": "INTERNO_EXTERNO", "MG 31 Ana Lucia": "INTERNO_EXTERNO", "Paranaguá": "INTERNO_EXTERNO",
     "MG 53 Coronel Fabriciano": "INTERNO_EXTERNO", "Ipatinga Horto": "INTERNO_EXTERNO", "Rio Pardo": "INTERNO_EXTERNO", "Tubarão SP 58": "INTERNO_EXTERNO",
   };
   const LEV_NOTA = {
     LOCAL: "Levantamento 04/12/2026: câmeras funcionam normalmente na loja, mas sem acesso externo (sistema antigo).",
-    EXTERNO: "Levantamento 04/12/2026: câmeras com acesso externo pela internet.",
-    INTERNO_EXTERNO: "Levantamento 04/12/2026: câmeras com acesso interno (na loja) e externo.",
+    INTERNO_EXTERNO: "Levantamento 04/12/2026: câmeras com acesso externo e local (na loja).",
   };
   const SIM_NOTA = {
     ONLINE: "SIM Next 27/11/2026: online, sem aviso.",
@@ -182,6 +181,8 @@
   // Ajustes de cadastro aplicados uma vez também em quem já tem dados salvos no navegador (por id).
   const STORE_PATCHES = [
     { id: "araraquara-ddns-2026-12-04", name: "Araraquara", set: { acesso_local: false, ip_acesso: "sppeararaquara.ddns-intelbras.com.br", dvr_info: "Intelbras MHDX 1108 (DDNS Intelbras)" } },
+    // correção 04/12/2026: "acesso externo" e "interno e externo" viraram um grupo só (externo e local)
+    ...["Macapá", "MG 31 Ana Lucia", "Paranaguá"].map((name) => ({ id: "externo-local-2026-12-04-" + name, name, set: { acesso: "INTERNO_EXTERNO" } })),
   ];
   function applyStorePatches(st) {
     st.patches = st.patches || [];
