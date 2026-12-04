@@ -9,7 +9,7 @@
 (function () {
   "use strict";
 
-  const LS_KEY = "pcftv-demo-v5";
+  const LS_KEY = "pcftv-demo-v6";
   const LS_CONN = "pcftv-conn";
   const LS_ACK = "pcftv-acks";
 
@@ -87,19 +87,24 @@
   // Lavras e Pote ficam fora do painel e do levantamento (pedido de 04/12/2026).
   // Lojas que aparecem no SIM Next mas ainda não têm DVR (serial) no inventário. Entram sem DVR.
   const LOJAS_SEM_DVR = ["Almirante"];
+  // Lojas da planilha que TÊM câmeras (confirmado em 04/12/2026), mas ainda sem DVR cadastrado no painel/gerenciador.
+  const LOJAS_COM_CAMERAS_SEM_DVR = [
+    ["MG 055 PE Canaã Ipatinga", "MG 055", "Ipatinga/MG", "Ponto Estratégico"],
+    ["MG 196 OP Nsa Sra do Livramento", "MG 196", "Nossa Senhora do Livramento/MT", "Orgão Público"],
+    ["MG 22-Aqui Mais Cambio", "MG 22", "Belo Horizonte/MG", "Ponto Estratégico"],
+  ];
+  // Fora do painel (04/12/2026, "não temos estas lojas"): Camapuã, Ananindeua, Lages, Uberaba, Castro, Cambé e Suzano.
   // Lojas ATIVAS da planilha de lojas de 30/11/2026 que ainda não estão no painel: não têm câmeras e precisam de instalação.
   // [nome, código, cidade/UF, tipo]. Ficam com a situação "Precisa de câmeras" (não contam como offline).
   // Fora desta lista: as 38 lojas que já estão no painel, as DESATIVADAS, as "SubEstabelecido" e a MG 209 (a confirmar).
   const LOJAS_SEM_CAMERAS = [
     ["MG 003 OP Prefeitura Santa Luzia", "MG 003", "Santa Luzia/MG", "Orgão Público"],
-    ["MG 055 PE Canaã Ipatinga", "MG 055", "Ipatinga/MG", "Ponto Estratégico"],
     ["MG 065 PE Ubá Gescont", "MG 065", "Ubá/MG", "Ponto Estratégico"],
     ["MG 078 PE São Mateus", "MG 078", "São Mateus/ES", "Ponto Estratégico"],
     ["MG 083 PE Colatina", "MG 083", "Colatina/ES", "Ponto Estratégico"],
     ["MG 190 OP Paranagua", "MG 190", "Paranaguá/PR", "Orgão Público"],
     ["MG 191 OP SARANDI", "MG 191", "Sarandi/PR", "Orgão Público"],
     ["MG 194 OP Agua Branca", "MG 194", "São Paulo/SP", "Orgão Público"],
-    ["MG 196 OP Nsa Sra do Livramento", "MG 196", "Nossa Senhora do Livramento/MT", "Orgão Público"],
     ["MG 197 OP BARRA DO GARCAS", "MG 197", "Barra do Garças/MT", "Orgão Público"],
     ["MG 199 OP Pref Barra Garca", "MG 199", "Barra do Garças/MT", "Orgão Público"],
     ["MG 200 OP Pref Guar Sao Jo", "MG 200", "Guarulhos/SP", "Orgão Público"],
@@ -111,11 +116,8 @@
     ["MG 211 OP IMMU", "MG 211", "Manaus/AM", "Orgão Público"],
     ["MG 213 OP Pref Valparaiso", "MG 213", "Valparaíso de Goiás/GO", "Orgão Público"],
     ["MG 217 PE RAPOSA", "MG 217", "Raposa/MA", "Ponto Estratégico"],
-    ["MG 22-Aqui Mais Cambio", "MG 22", "Belo Horizonte/MG", "Ponto Estratégico"],
-    ["MS 009 PE Camapuã", "MS 009", "Camapuã/MS", "Ponto Estratégico"],
     ["MS 027 OP PREFEITURA DE CORUMBÁ", "MS 027", "Corumbá/MS", "Orgão Público"],
     ["MS 046 PE ASA BRANCA", "MS 046", "Boa Vista/RR", "Ponto Estratégico"],
-    ["MS 049 PE Ananindeua", "MS 049", "Ananindeua/PA", "Ponto Estratégico"],
     ["MS 052 PE Capanema", "MS 052", "Capanema/PA", "Ponto Estratégico"],
     ["MS 053 PE ABAETETUBA", "MS 053", "Abaetetuba/PA", "Ponto Estratégico"],
     ["MS 055 PE Tucuruí", "MS 055", "Tucuruí/PA", "Ponto Estratégico"],
@@ -128,14 +130,9 @@
     ["MS 108 OP ATENDE FACIL ARACATUBA", "MS 108", "Araçatuba/SP", "Orgão Público"],
     ["MS 109 OP OCA CRUZEIRO SUL", "MS 109", "Cruzeiro do Sul/AC", "Orgão Público"],
     ["PR 023 OP Detran Tarumã", "PR 023", "Curitiba/PR", "Orgão Público"],
-    ["SP 021 PE Lages", "SP 021", "Lages/SC", "Ponto Estratégico"],
-    ["SP 035 PE Uberaba", "SP 035", "Curitiba/PR", "Ponto Estratégico"],
-    ["SP 039 PE Castro", "SP 039", "Castro/PR", "Ponto Estratégico"],
     ["SP 040 PE Santo Antonio da Platina", "SP 040", "Santo Antônio da Platina/PR", "Ponto Estratégico"],
-    ["SP 042 PE Cambé", "SP 042", "Cambé/PR", "Ponto Estratégico"],
     ["SP 1000-280 AGCRED POTENCIAL", "SP 1000-280", "São Paulo/SP", "Negocial"],
     ["SP 221 PE Ferraz de Vasconcelos", "SP 221", "Ferraz de Vasconcelos/SP", "Ponto Estratégico"],
-    ["SP 273 PT Suzano", "SP 273", "Suzano/SP", "PoupaTempo"],
   ];
   // Retrato do SIM Next em 27/11/2026 (prints da árvore de dispositivos).
   // ONLINE = ícone cinza · ALERTA = triângulo azul · ATENCAO = bolinha amarela · OFFLINE = símbolo vermelho · EXPANSAO = loja nova em implantação
@@ -263,6 +260,10 @@
     LOJAS_SEM_DVR.forEach((name) => {
       const sid = stores.length + 1;
       stores.push({ id: sid, name, code: String(sid).padStart(2, "0"), city: "", notes: SIM_NOTA[SIM_NEXT[name]] || "" });
+    });
+    LOJAS_COM_CAMERAS_SEM_DVR.forEach(([name, code, city, tipo]) => {
+      const sid = stores.length + 1;
+      stores.push({ id: sid, name, code, city, notes: `Loja ativa (${tipo}) com câmeras, confirmado em 04/12/2026. DVR ainda não cadastrado no gerenciador nem no painel.` });
     });
     LOJAS_SEM_CAMERAS.forEach(([name, code, city, tipo]) => {
       const sid = stores.length + 1;
