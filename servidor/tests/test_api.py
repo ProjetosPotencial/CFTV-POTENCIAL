@@ -263,3 +263,17 @@ async def test_inventario_embutido_sem_sistema_antigo(api):
     assert await seed_if_empty() is None                     # não recarrega com dados existentes
     r = (await api.post("/api/admin/import-legacy?dry_run=false", headers=ADMIN)).json()   # sem corpo, sem LEGACY_API_URL
     assert r["devices"]["found"] == 31 and r["devices"]["created"] == 0
+
+
+async def test_loja_so_local_sem_acesso_externo(api):
+    body = {"name": "Loja Só Local", "acesso_local": True, "ip_acesso": "177.10.20.30:37777", "dvr_info": "Hikvision DS-7104"}
+    r = await api.post("/api/stores", json=body, headers=ADMIN)
+    assert r.status_code == 201, r.text
+    s = r.json()
+    assert (s["acesso_local"], s["sem_cameras"], s["ip_acesso"], s["dvr_info"]) == (True, False, "177.10.20.30:37777", "Hikvision DS-7104")
+    lst = (await api.get("/api/stores?status=SO_LOCAL", headers=READ)).json()
+    assert [x["name"] for x in lst] == ["Loja Só Local"]
+    r = await api.put(f"/api/stores/{s['id']}", json={"name": "Loja Só Local", "sem_cameras": True}, headers=ADMIN)
+    assert r.status_code == 200 and r.json()["acesso_local"] is False
+    lst = (await api.get("/api/stores?status=SEM_CAMERAS", headers=READ)).json()
+    assert [x["name"] for x in lst] == ["Loja Só Local"]
